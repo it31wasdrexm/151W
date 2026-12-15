@@ -1,0 +1,8 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "panel",
+  "description": "Права только для своей панели вкладок. Сайты сервисов прав не получают.",
+  "local": true,
+  "webviews": ["panel"],
+  "permissions": ["allow-list-services", "allow-open-tab", "allow-show-home"]
+}
