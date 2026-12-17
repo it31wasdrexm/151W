@@ -1,0 +1,13 @@
+//! Экраны и возможности приложения: одна папка или файл — одна возможность.
+
+pub mod artist;
+pub mod auth;
+pub mod home;
+pub mod library;
+pub mod likes;
+pub mod pins;
+pub mod player;
+pub mod playlist;
+pub mod search;
+pub mod sidebar;
+pub mod track_menu;
