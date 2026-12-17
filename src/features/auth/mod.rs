@@ -54,6 +54,10 @@ impl State {
             login: None,
         }
     }
+
+    pub fn is_logging_in(&self) -> bool {
+        self.login.is_some()
+    }
 }
 
 /// Достаёт секреты при запуске.

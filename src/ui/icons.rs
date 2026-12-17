@@ -33,6 +33,7 @@ pub enum Icon {
     Volume,
     Open,
     Person,
+    Power,
 }
 
 impl Icon {

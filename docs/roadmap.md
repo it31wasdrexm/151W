@@ -7,6 +7,8 @@
 - [x] Likes, queue, editing playlists, pins
 - [x] Shuffle and repeat, artist tracks
 - [x] New design with dark and light themes
+- [x] Tray icon, playing with the window closed
+- [x] `.deb` and Windows installer
 - [x] Works on Linux with a real account
 - [ ] Test on a real Windows machine
 - [ ] Finish the [memory measurements](memory.md)
@@ -15,6 +17,5 @@
 - [ ] SoundCloud
 
 ## Ideas
-- [ ] Media keys and tray icon
+- [ ] Media keys
 - [ ] English interface
-- [ ] Windows installer

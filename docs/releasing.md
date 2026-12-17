@@ -5,12 +5,13 @@ Releases are made by hand. Nothing is built automatically.
 1. Set the new `version` in `Cargo.toml` and run `cargo build` to update `Cargo.lock`.
 2. Check the code: `cargo clippy --all-targets` and `cargo test`.
 3. Commit and push.
-4. Build on Linux:
+4. Build both versions on Linux, one after another:
    ```bash
    scripts/package-linux.sh
+   scripts/package-windows.sh
    ```
-   It puts the `.deb`, the `.tar.gz` and their checksums into `dist/`.
-5. Build on Windows with `cargo build --release` and take `target\release\w151.exe`.
+   The `.deb`, the `.tar.gz`, the Windows setup and the checksums appear in `dist/`.
+5. Install both and check them: login, sound, close button, tray.
 6. Create a release with the tag `v0.2.0` on the
    [Releases](https://github.com/it31wasdrexm/151W/releases) page and attach the files.
 

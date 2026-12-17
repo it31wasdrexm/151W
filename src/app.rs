@@ -11,9 +11,12 @@ use crate::features::likes::{self, Likes};
 use crate::features::{
     artist, auth, home, library, pins, player, playlist, profile, search, sidebar, track_menu,
 };
+use crate::instance::{self, Request};
+use crate::soloist::Command;
 use crate::spotify::models::{Entry, Kind, Track};
 use crate::spotify::{self, Client};
 use crate::storage::settings::{self, Settings, ThemeMode};
+use crate::tray;
 use crate::ui::covers::{self, Covers};
 use crate::ui::icons::Icon;
 use crate::ui::track_row;
@@ -21,11 +24,12 @@ use crate::ui::widgets::icon_button;
 use crate::ui::{Element, theme};
 
 const NOTICE_TIME: Duration = Duration::from_secs(6);
-/// Если Soloist завис, окно всё равно должно закрыться.
-const CLOSE_TIMEOUT: Duration = Duration::from_secs(5);
+/// Если Soloist завис, приложение всё равно должно выключиться.
+const QUIT_TIMEOUT: Duration = Duration::from_secs(5);
 /// Сколько страниц помнит кнопка «назад».
 const MAX_HISTORY: usize = 30;
-pub const WINDOW_SIZE: Size = Size::new(1100.0, 720.0);
+const WINDOW_SIZE: Size = Size::new(1100.0, 720.0);
+const MIN_WINDOW_SIZE: Size = Size::new(820.0, 520.0);
 
 #[derive(Clone, PartialEq)]
 pub enum Route {
@@ -76,8 +80,13 @@ pub enum Message {
     OpenUrl(String),
     UrlOpened(Result<(), browser::Error>),
     NoticeExpired(u64),
-    CloseRequested,
-    CloseTimedOut,
+    WindowOpened,
+    ShowWindow,
+    /// Крестик: окно закрывается, музыка играет дальше.
+    CloseWindow,
+    Tray(tray::Event),
+    Quit,
+    QuitTimedOut,
 }
 
 struct Notice {
@@ -101,6 +110,9 @@ pub struct App {
     pub pins: Vec<Entry>,
     pub likes: Likes,
     covers: Covers,
+    /// `None` — окно закрыто, приложение работает в трее.
+    window: Option<window::Id>,
+    _tray: tray::Icon,
     theme: Theme,
     window_size: Size,
     notice: Option<Notice>,
@@ -111,7 +123,10 @@ pub struct App {
 impl App {
     pub fn new() -> (Self, Task<Message>) {
         let settings = settings::load();
-        let app = App {
+        let (tray, tray_events) = tray::start();
+        let mut app = App {
+            window: None,
+            _tray: tray,
             theme: theme::build(settings.theme),
             window_size: WINDOW_SIZE,
             auth: auth::State::new(&settings),
@@ -141,7 +156,18 @@ impl App {
             }
         })
         .discard();
-        (app, Task::batch([auth::restore(), clean_up]))
+        let requests = Task::run(instance::requests(), |request| match request {
+            Request::Show => Message::ShowWindow,
+            Request::Quit => Message::Quit,
+        });
+        let tasks = [
+            app.show_window(),
+            auth::restore(),
+            clean_up,
+            Task::run(tray_events, Message::Tray),
+            requests,
+        ];
+        (app, Task::batch(tasks))
     }
 
     pub fn update(&mut self, message: Message) -> Task<Message> {
@@ -189,22 +215,29 @@ impl App {
                 self.notice.take_if(|notice| notice.id == id);
                 Task::none()
             }
-            Message::CloseRequested => self.close(),
-            Message::CloseTimedOut => iced::exit(),
+            Message::WindowOpened => Task::none(),
+            Message::ShowWindow => self.show_window(),
+            Message::CloseWindow => self.close_window(),
+            Message::Tray(event) => self.tray_event(event),
+            Message::Quit => self.quit(),
+            Message::QuitTimedOut => iced::exit(),
         };
+        if self.window.is_none() {
+            return task;
+        }
         let wanted = self.wanted_covers();
         Task::batch([task, self.covers.request(&wanted)])
     }
 
     pub fn subscription(&self) -> Subscription<Message> {
         Subscription::batch([
-            window::close_requests().map(|_| Message::CloseRequested),
+            window::close_requests().map(|_| Message::CloseWindow),
             event::listen_with(window_resized),
-            player::subscription(&self.player),
+            player::subscription(&self.player, self.window.is_some()),
         ])
     }
 
-    pub fn theme(&self) -> Theme {
+    pub fn theme(&self, _: window::Id) -> Theme {
         self.theme.clone()
     }
 
@@ -287,15 +320,53 @@ impl App {
         Task::batch([log_out, self.notify(error.to_string())])
     }
 
-    fn close(&mut self) -> Task<Message> {
+    fn show_window(&mut self) -> Task<Message> {
+        if self.is_closing {
+            return Task::none();
+        }
+        if let Some(id) = self.window {
+            let attention = Some(window::UserAttention::Informational);
+            return Task::batch([
+                window::minimize(id, false),
+                window::gain_focus(id),
+                window::request_user_attention(id, attention),
+            ]);
+        }
+        let (id, open) = window::open(window_settings());
+        self.window = Some(id);
+        open.map(|_| Message::WindowOpened)
+    }
+
+    /// Без входа в аккаунт играть нечему, поэтому крестик выключает приложение совсем.
+    fn close_window(&mut self) -> Task<Message> {
+        if self.client.is_none() && !self.auth.is_logging_in() {
+            return self.quit();
+        }
+        self.menu = None;
+        self.window.take().map_or_else(Task::none, window::close)
+    }
+
+    fn tray_event(&mut self, event: tray::Event) -> Task<Message> {
+        let command = match event {
+            tray::Event::Show => return self.show_window(),
+            tray::Event::Quit => return self.quit(),
+            tray::Event::TogglePlay => player::Message::TogglePlay,
+            tray::Event::Next => player::Message::Send(Command::Next),
+            tray::Event::Previous => player::Message::Send(Command::Previous),
+        };
+        player::update(self, command)
+    }
+
+    /// Сначала даём Soloist сохранить свою сессию и только потом выходим.
+    fn quit(&mut self) -> Task<Message> {
         if self.is_closing || !self.player.is_running() {
             return iced::exit();
         }
         self.is_closing = true;
         self.player.stop();
-        Task::perform(tokio::time::sleep(CLOSE_TIMEOUT), |()| {
-            Message::CloseTimedOut
-        })
+        let close_window = self.window.take().map_or_else(Task::none, window::close);
+        let timeout = Task::perform(tokio::time::sleep(QUIT_TIMEOUT), |()| Message::QuitTimedOut);
+        Task::batch([close_window, timeout])
     }
 
     fn wanted_covers(&self) -> HashSet<covers::Key> {
@@ -336,7 +407,7 @@ impl App {
         }
     }
 
-    pub fn view(&self) -> Element<'_> {
+    pub fn view(&self, _: window::Id) -> Element<'_> {
         container(self.content())
             .width(Fill)
             .height(Fill)
@@ -399,6 +470,22 @@ impl App {
         )
         .padding([6, 12])
         .into()
+    }
+}
+
+fn window_settings() -> window::Settings {
+    window::Settings {
+        size: WINDOW_SIZE,
+        min_size: Some(MIN_WINDOW_SIZE),
+        icon: crate::ui::window_icon(),
+        // Закрываем сами: приложение должно узнать, что окна больше нет.
+        exit_on_close_request: false,
+        #[cfg(target_os = "linux")]
+        platform_specific: window::settings::PlatformSpecific {
+            application_id: "w151".to_owned(),
+            ..Default::default()
+        },
+        ..window::Settings::default()
     }
 }
 

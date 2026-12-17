@@ -16,6 +16,13 @@ flowchart LR
 - **Soloist**: the official headless player. 151W starts it together with the app on a free
   local port and stops it when the window closes.
 
+## In the background
+
+Closing the window frees its memory, the music keeps playing. The window opens again from the tray
+or by starting 151W once more: the second start only asks the running copy to show itself.
+`151w --quit` turns the running copy off; the Windows installer uses it before an update.
+If nobody is logged in, the close button turns the app off.
+
 ## Login
 
 OAuth with PKCE, so there is no client secret. The browser opens the Spotify login page and
@@ -47,6 +54,7 @@ Spotify removed the "top tracks" method in 2026, so the artist page searches for
 | Covers, library copy, Soloist cache | `~/.cache/w151` | `%LOCALAPPDATA%\w151\cache` |
 | Soloist session | `~/.local/share/w151/soloist` | `%LOCALAPPDATA%\w151\soloist` |
 
+Removing the app does not touch any of this, so a new install continues where the old one stopped.
 Pins are local and are not synced with Spotify. Logging out removes the token and the library copy.
 
 ## Security
@@ -65,13 +73,15 @@ src/
   app.rs       app state, routes, messages
   browser.rs   opens links in your browser
   http.rs      the shared HTTP client
+  instance.rs  one running copy per user
   runtime.rs   background threads
   features/    one module per screen or action (auth, home, search, player, ...)
   spotify/     Web API client and login
   soloist/     Soloist process and its WebSocket
   storage/     settings, pins, library cache, secrets
+  tray/        tray icon for Linux and Windows
   ui/          theme, icons, popup menus, shared widgets, covers, long lists
 assets/        app icon, text and icon fonts and the scripts that make them
-scripts/       builds the Linux release
+scripts/       build the Linux and Windows releases
 docs/          this documentation
 ```

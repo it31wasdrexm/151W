@@ -206,13 +206,14 @@ pub fn start(app: &mut App) {
     });
 }
 
-pub fn subscription(state: &State) -> Subscription<AppMessage> {
+/// Время на экране тикает, только когда окно открыто.
+pub fn subscription(state: &State, is_visible: bool) -> Subscription<AppMessage> {
     let soloist = state.running.clone().map(|config| {
         soloist::run(config).map(|event| AppMessage::Player(Message::Soloist(event)))
     });
-    let is_playing = state.status == Status::Playing;
+    let is_ticking = is_visible && state.status == Status::Playing;
     let tick =
-        is_playing.then(|| iced::time::every(TICK).map(|_| AppMessage::Player(Message::Tick)));
+        is_ticking.then(|| iced::time::every(TICK).map(|_| AppMessage::Player(Message::Tick)));
     Subscription::batch(soloist.into_iter().chain(tick))
 }
 

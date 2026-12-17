@@ -10,7 +10,7 @@ use crate::ui::popup::{self, Items};
 use crate::ui::{Element, theme, widgets};
 
 const AVATAR_PX: f32 = 32.0;
-const MENU_WIDTH: f32 = 190.0;
+const MENU_WIDTH: f32 = 200.0;
 const MENU_TOP: f32 = 54.0;
 
 pub fn avatar(app: &App) -> Element<'_> {
@@ -36,7 +36,9 @@ pub fn wanted_cover(app: &App) -> Option<Key> {
 
 pub fn menu<'a>(window: Size) -> Element<'a> {
     let settings = Message::Open(Route::Settings);
-    let items = Items::default().add(Icon::Settings, "Настройки", settings);
+    let items = Items::default()
+        .add(Icon::Settings, "Настройки", settings)
+        .add(Icon::Power, "Выключить 151W", Message::Quit);
     let corner = Point::new(window.width, MENU_TOP);
     popup::view(items, corner, MENU_WIDTH, window, Message::CloseMenu)
 }
