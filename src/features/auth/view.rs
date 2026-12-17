@@ -83,21 +83,18 @@ fn soloist_keys(app: &App) -> Element<'_> {
     };
     section(column![
         title("Плеер Soloist"),
-        hint("Без него можно смотреть библиотеку, но музыка не заиграет."),
+        hint(
+            "Плеер скачается сам с сайта Spotify, нужен только твой ключ. Пользуясь плеером, ты принимаешь условия Spotify."
+        ),
         field(
             key_placeholder,
             &app.auth.new_soloist_key,
             Message::SoloistKeyChanged
         )
         .secure(true),
-        field(
-            "Путь к программе soloist (пусто — искать в PATH)",
-            &app.auth.soloist_path,
-            Message::SoloistPathChanged
-        ),
         row![
             link("Получить ключ", soloist::KEY_URL),
-            link("Скачать Soloist", soloist::DOWNLOAD_URL),
+            link("Условия Spotify", soloist::TERMS_URL),
         ]
         .spacing(8),
     ])

@@ -13,6 +13,10 @@
 - [ ] Test on a real Windows machine
 - [ ] Finish the [memory measurements](memory.md)
 
+## v0.3: easier start
+- [x] Download and update Soloist automatically
+- [x] Fewer threads, less memory
+
 ## Next
 - [ ] SoundCloud
 

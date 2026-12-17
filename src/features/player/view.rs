@@ -5,8 +5,8 @@ use iced::{Center, Fill, Right};
 
 use super::{Connection, Message, State, position};
 use crate::app::{App, Message as AppMessage, Route};
+use crate::soloist::Command;
 use crate::soloist::protocol::Repeat;
-use crate::soloist::{self, Command, StopReason};
 use crate::ui::Element;
 use crate::ui::covers::Shape;
 use crate::ui::icons::{Icon, icon, toned};
@@ -36,10 +36,6 @@ pub fn view(app: &App) -> Element<'_> {
 fn problem(state: &State) -> iced::widget::Row<'_, AppMessage> {
     let action = match &state.connection {
         Connection::NotSet => Some(("Настройки", AppMessage::Open(Route::Settings))),
-        Connection::Stopped(StopReason::Expired) => Some((
-            "Скачать",
-            AppMessage::OpenUrl(soloist::DOWNLOAD_URL.to_owned()),
-        )),
         _ => None,
     };
     let mut content = row![container(hint(state.problem())).width(Fill)];

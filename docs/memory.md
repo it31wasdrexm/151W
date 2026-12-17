@@ -19,6 +19,9 @@ Optimizations of 2026-12-17, 151W without Soloist, the same test path with a moc
 | Scrolling, ms of CPU | 3000 | 2500 |
 | Threads | 13-29 | 7 |
 
+v0.3.0 on the same path, another measuring setup (tray included): private memory 9.8 -> 9.0 MB,
+threads 12 -> 6, scrolling about the same.
+
 Target: 80–100 MB on Linux, 100–150 MB on Windows.
 
 How to measure on Linux while the app is running:

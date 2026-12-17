@@ -161,13 +161,6 @@ pub fn placeholder(radius: f32) -> impl Fn(&Theme) -> container::Style {
     }
 }
 
-/// Закрывает номер трека, когда на строку наводят мышь.
-pub fn row_hover(theme: &Theme) -> container::Style {
-    container::Style::default()
-        .background(colors(theme).hover)
-        .border(rounded(RADIUS))
-}
-
 /// Картинка «Лайкнутых треков».
 pub fn likes_cover(radius: f32) -> impl Fn(&Theme) -> container::Style {
     move |_| {

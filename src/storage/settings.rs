@@ -16,8 +16,6 @@ pub enum ThemeMode {
 #[serde(default)]
 pub struct Settings {
     pub client_id: String,
-    /// Путь к программе Soloist. Пусто — ищем `soloist` в PATH.
-    pub soloist_path: String,
     pub theme: ThemeMode,
 }
 

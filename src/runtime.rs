@@ -1,11 +1,11 @@
 //! Фоновые потоки. По умолчанию tokio создаёт их по числу ядер, а приложению
-//! хватает двух: работа здесь — ждать сеть и иногда уменьшить обложку.
+//! хватает одного: он ждёт сеть. Обложки и файлы идут в отдельные временные потоки.
 
 use std::time::Duration;
 
 use tokio::runtime::{Builder, Runtime};
 
-const WORKERS: usize = 2;
+const WORKERS: usize = 1;
 const MAX_BLOCKING: usize = 4;
 const IDLE_THREAD_LIFE: Duration = Duration::from_secs(3);
 

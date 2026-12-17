@@ -1,10 +1,11 @@
 //! Строка трека: номер, обложка, название, лайк, длительность и меню.
 
-use iced::widget::{button, column, container, hover, row, text};
-use iced::{Center, Fill, mouse};
+use iced::widget::{button, column, container, row, text};
+use iced::{Center, Fill, Size, mouse};
 
 use super::covers::{Covers, Shape};
-use super::icons::{Icon, icon, toned};
+use super::hover_cell::hover_cell;
+use super::icons::{Icon, toned};
 use super::menu_area::menu_area;
 use super::theme::{self, Tone};
 use super::widgets::{clock, cover, line};
@@ -54,7 +55,7 @@ pub fn track_row<'a>(
     let dots = container(toned(Icon::Dots, 18, Tone::Muted)).padding(9);
 
     let content = row![
-        container(number).center_x(NUMBER_WIDTH),
+        number_or_play(number, is_playing),
         cover(context.covers, track.cover.as_deref(), Shape::Row),
         names,
         like_button(context.likes, track),
@@ -80,12 +81,14 @@ pub fn track_row<'a>(
             }
         });
 
-    let play = icon(if is_playing { Icon::Pause } else { Icon::Play }, 18);
-    let play = container(play)
-        .center_x(NUMBER_WIDTH)
-        .center_y(HEIGHT)
-        .style(theme::row_hover);
-    menu_area(hover(row, play), mouse::Button::Right, open_menu)
+    menu_area(row, mouse::Button::Right, open_menu)
+}
+
+fn number_or_play<'a>(number: Element<'a>, is_playing: bool) -> Element<'a> {
+    let icon = if is_playing { Icon::Pause } else { Icon::Play };
+    let cell = |content| container(content).center_x(NUMBER_WIDTH).center_y(HEIGHT);
+    let play: Element<'a> = toned(icon, 18, Tone::Text).into();
+    hover_cell(cell(number), cell(play), Size::new(NUMBER_WIDTH, HEIGHT))
 }
 
 fn like_button<'a>(likes: &Likes, track: &Track) -> Element<'a> {

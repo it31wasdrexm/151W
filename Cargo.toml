@@ -1,6 +1,6 @@
 [package]
 name = "w151"
-version = "0.2.0"
+version = "0.3.0"
 description = "151W: lightweight music player for slow PCs (Windows and Linux)"
 edition = "2024"
 
@@ -21,7 +21,8 @@ thiserror = "2"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 # Значок в трее.
-ksni = "0.3"
+# С tokio она завела бы свои потоки по числу ядер, с async-io хватает одного.
+ksni = { version = "0.3", default-features = false, features = ["async-io"] }
 
 [target.'cfg(windows)'.dependencies]
 # Значок в трее.

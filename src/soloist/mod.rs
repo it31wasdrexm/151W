@@ -1,23 +1,25 @@
 //! Плеер Spotify Soloist: отдельный процесс, которым управляем через WebSocket.
 
+pub mod install;
 pub mod protocol;
 
 mod connection;
 mod process;
+
+use std::path::PathBuf;
 
 use iced::Subscription;
 use tokio::sync::mpsc;
 
 pub use protocol::{Command, ServerMessage};
 
-pub const DOWNLOAD_URL: &str =
-    "https://developer.spotify.com/documentation/soloist/reference/downloads-and-updates";
+pub const TERMS_URL: &str = "https://www.spotify.com/legal/end-user-agreement/";
 pub const KEY_URL: &str = "https://developer.spotify.com/dashboard/soloist";
 
 /// С чем запускать Soloist. Изменились данные — процесс перезапустится.
 #[derive(Clone, Hash)]
 pub struct Config {
-    pub program: String,
+    pub program: PathBuf,
     pub api_key: String,
     pub device_name: String,
     /// Растёт, когда пользователь просит перезапуск.
@@ -44,9 +46,11 @@ pub type Link = mpsc::Sender<Request>;
 
 #[derive(Clone, Debug, PartialEq, thiserror::Error)]
 pub enum StopReason {
-    #[error("программа Soloist не найдена: {0}")]
-    NotFound(String),
-    #[error("эта версия Soloist устарела (живёт 90 дней), скачай новую")]
+    #[error("Soloist не скачался: {0}")]
+    NotInstalled(install::Error),
+    #[error("Soloist не запускается: {0}")]
+    NotStarted(String),
+    #[error("Эта версия Soloist устарела, а новой у Spotify пока нет")]
     Expired,
     #[error("Soloist завершился: {0}")]
     Crashed(String),
@@ -60,6 +64,17 @@ pub enum StopReason {
 
 pub fn run(config: Config) -> Subscription<Event> {
     Subscription::run_with(config, process::worker)
+}
+
+/// Чтобы рядом с плеером не открывалось чёрное окно консоли Windows.
+fn hide_console(command: &mut tokio::process::Command) {
+    #[cfg(windows)]
+    {
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        command.creation_flags(CREATE_NO_WINDOW);
+    }
+    #[cfg(not(windows))]
+    let _ = command;
 }
 
 /// Имя устройства в Spotify. С именем компьютера: иначе два ПК не различить.

@@ -33,12 +33,12 @@ player that runs in the background.
 
 - A **Spotify Premium** account
 - A **Client ID** from the [Spotify Dashboard](https://developer.spotify.com/dashboard)
-- **Soloist** and its [API key](https://developer.spotify.com/dashboard/soloist)
+- A **Soloist API key** from [the same site](https://developer.spotify.com/dashboard/soloist)
 
 ## Install
 
 Download the app from the [Releases](https://github.com/it31wasdrexm/151W/releases) page
-(version 0.2.0 or newer), or [build it yourself](docs/building.md).
+(version 0.3.0 or newer), or [build it yourself](docs/building.md).
 
 - **Linux** (Debian / Ubuntu): `sudo apt install ./151W-*-linux-amd64.deb`
 - **Windows** (10 / 11, x64): run the `-setup.exe`. It does not ask for administrator rights.
@@ -49,10 +49,9 @@ Settings, pins and the login stay on the computer when you remove or update the 
 
 1. Create an app in the [Spotify Dashboard](https://developer.spotify.com/dashboard) and add
    this Redirect URI: `http://127.0.0.1:8888/callback`
-2. [Download Soloist](https://developer.spotify.com/documentation/soloist/reference/downloads-and-updates),
-   unpack it and create an [API key](https://developer.spotify.com/dashboard/soloist) for it.
-3. Start 151W, fill in the Client ID, the Soloist key and the full path to the `soloist` file,
-   then press the login button.
+2. Create a [Soloist API key](https://developer.spotify.com/dashboard/soloist). Keep it private.
+3. Start 151W, fill in the Client ID and the Soloist key, then press the login button.
+   151W downloads Soloist (about 15 MB) from Spotify by itself.
 4. Once only: open the Spotify app on a phone or PC in the same network, with the same account,
    and choose the device **151W (your computer name)**.
 
@@ -61,7 +60,9 @@ After that 151W works on its own.
 The close button only closes the window. To turn 151W off, use **Выключить** in the tray menu or
 in the menu of your avatar.
 
-> A Soloist build works for 90 days. When it expires, 151W tells you and links to the new one.
+> A Soloist build works for 90 days. When it expires, 151W downloads the new one.
+> By using Soloist you accept the
+> [Spotify Terms of Use](https://www.spotify.com/legal/end-user-agreement/).
 
 The interface is in Russian for now.
 

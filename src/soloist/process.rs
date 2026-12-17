@@ -12,7 +12,7 @@ use tokio::process::{Child, Command};
 use tokio::sync::mpsc;
 
 use super::connection::{self, End};
-use super::{Config, Event, StopReason};
+use super::{Config, Event, StopReason, hide_console};
 use crate::storage::paths;
 
 const EXIT_EXPIRED: i32 = 10;
@@ -86,16 +86,11 @@ fn start(config: &Config, address: &str) -> Result<(Child, LastLine), StopReason
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .kill_on_drop(true);
-    #[cfg(windows)]
-    {
-        // Чтобы рядом с плеером не открывалось чёрное окно консоли.
-        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        command.creation_flags(CREATE_NO_WINDOW);
-    }
+    hide_console(&mut command);
 
     let mut child = command
         .spawn()
-        .map_err(|error| StopReason::NotFound(format!("{} ({error})", config.program)))?;
+        .map_err(|error| StopReason::NotStarted(error.to_string()))?;
     let last_line = LastLine::default();
     if let Some(output) = child.stdout.take() {
         tokio::spawn(keep_last_line(output, last_line.clone()));

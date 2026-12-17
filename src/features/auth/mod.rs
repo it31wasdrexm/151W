@@ -23,7 +23,6 @@ pub struct Saved {
 pub enum Message {
     Restored(Result<Saved, storage::Error>),
     ClientIdChanged(String),
-    SoloistPathChanged(String),
     SoloistKeyChanged(String),
     Save,
     SecretStored(Result<(), storage::Error>),
@@ -35,7 +34,6 @@ pub enum Message {
 
 pub struct State {
     client_id: String,
-    soloist_path: String,
     /// Новый ключ из поля ввода. Сохранённый ключ в поле не показываем.
     new_soloist_key: String,
     pub soloist_key: Option<String>,
@@ -47,7 +45,6 @@ impl State {
     pub fn new(settings: &Settings) -> Self {
         State {
             client_id: settings.client_id.clone(),
-            soloist_path: settings.soloist_path.clone(),
             new_soloist_key: String::new(),
             soloist_key: None,
             is_restoring: true,
@@ -76,10 +73,6 @@ pub fn update(app: &mut App, message: Message) -> Task<AppMessage> {
         Message::Restored(result) => restored(app, result),
         Message::ClientIdChanged(value) => {
             app.auth.client_id = value;
-            Task::none()
-        }
-        Message::SoloistPathChanged(value) => {
-            app.auth.soloist_path = value;
             Task::none()
         }
         Message::SoloistKeyChanged(value) => {
@@ -136,22 +129,19 @@ fn restored(app: &mut App, result: Result<Saved, storage::Error>) -> Task<AppMes
 fn enter(app: &mut App, client: Client) -> Task<AppMessage> {
     app.client = Some(client);
     app.reset_pages();
-    player::start(app);
-    library::load(app)
+    Task::batch([player::start(app), library::load(app)])
 }
 
 /// Сохраняет форму. Если вход был с другим Client ID, он больше не действует.
 fn save(app: &mut App) -> Task<AppMessage> {
     let new = Settings {
         client_id: app.auth.client_id.trim().to_owned(),
-        soloist_path: app.auth.soloist_path.trim().to_owned(),
         theme: app.settings.theme,
     };
     if let Err(error) = settings::save(&new) {
         return app.notify(error.to_string());
     }
     let has_new_client = new.client_id != app.settings.client_id;
-    let has_new_path = new.soloist_path != app.settings.soloist_path;
     app.settings = new;
 
     let key = std::mem::take(&mut app.auth.new_soloist_key)
@@ -172,10 +162,12 @@ fn save(app: &mut App) -> Task<AppMessage> {
     } else if has_new_client {
         log_out(app)
     } else {
-        if has_new_path || has_new_key {
-            player::start(app);
-        }
-        app.notify("Сохранено")
+        let start = if has_new_key {
+            player::start(app)
+        } else {
+            Task::none()
+        };
+        Task::batch([start, app.notify("Сохранено")])
     };
     Task::batch([store_key, session])
 }

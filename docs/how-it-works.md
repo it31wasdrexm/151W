@@ -13,8 +13,15 @@ flowchart LR
   no browser engine and no graphics card.
 - **Web API**: a thin client in `src/spotify/`. It renews the token by itself and waits when
   Spotify answers `429`.
-- **Soloist**: the official headless player. 151W starts it together with the app on a free
-  local port and stops it when the window closes.
+- **Soloist**: the official headless player. 151W starts it on a free local port and stops it
+  when you turn 151W off.
+
+## Installing Soloist
+
+Spotify does not allow anyone else to redistribute Soloist, so it is not in our releases. After
+login 151W downloads it from `soloist-builds.spotifycdn.com`, unpacks it with the system `tar`,
+checks that it starts, and only then puts it in place of the old copy. The same happens when a build
+expires (exit code 10). Spotify publishes no checksums, so the protection is HTTPS.
 
 ## In the background
 
@@ -36,7 +43,7 @@ returns to `http://127.0.0.1:8888/callback`, where 151W listens only while you l
 - The app has its own copy of Noto Sans without the hinting program, which took a third of the
   CPU time (`assets/build-text-font.py`).
 - Icons are a 19 KB font (`assets/build-icons.py` draws it), not pictures.
-- One HTTP client for everything and two worker threads instead of one per CPU core.
+- One HTTP client for everything and one worker thread instead of one per CPU core.
 - The release build optimizes drawing code for speed and everything else for size.
 - The library is cached on disk, so the app opens before Spotify answers.
 
@@ -52,6 +59,7 @@ Spotify removed the "top tracks" method in 2026, so the artist page searches for
 | Login token, Soloist key | system keyring | Credential Manager |
 | `settings.json`, `pins.json` | `~/.config/w151` | `%APPDATA%\w151` |
 | Covers, library copy, Soloist cache | `~/.cache/w151` | `%LOCALAPPDATA%\w151\cache` |
+| Soloist program | `~/.local/share/w151/soloist-app` | `%LOCALAPPDATA%\w151\soloist-app` |
 | Soloist session | `~/.local/share/w151/soloist` | `%LOCALAPPDATA%\w151\soloist` |
 
 Removing the app does not touch any of this, so a new install continues where the old one stopped.
@@ -63,7 +71,7 @@ Pins are local and are not synced with Spotify. Logging out removes the token an
 - The login page is accepted only with the random `state` that 151W sent.
 - Soloist is controlled through `127.0.0.1` only. Its key is passed on the command line, so other
   programs of the same user can see it while Soloist runs.
-- Test server addresses (`W151_API_URL`, `W151_ACCOUNTS_URL`) work only in debug builds.
+- Test server addresses (`W151_API_URL`, `W151_ACCOUNTS_URL`, `W151_SOLOIST_URL`) work only in debug builds.
 
 ## Project layout
 

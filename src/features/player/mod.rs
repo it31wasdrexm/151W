@@ -9,6 +9,7 @@ use std::time::Duration;
 use iced::{Subscription, Task};
 
 use crate::app::{App, Message as AppMessage};
+use crate::soloist::install::{self, Progress};
 use crate::soloist::protocol::{Entity, Options, Position, Status};
 use crate::soloist::{self, Command, Config, Event, Link, Request, ServerMessage, StopReason};
 use crate::spotify::{Error, PlayRequest};
@@ -32,6 +33,7 @@ pub enum Message {
     SeekReleased,
     VolumeMoved(u8),
     VolumeReleased,
+    Install(Progress),
     Restart,
     Tick,
 }
@@ -39,6 +41,8 @@ pub enum Message {
 enum Connection {
     /// Ключа нет, плеер не запускали.
     NotSet,
+    /// Скачиваем Soloist, в процентах.
+    Installing(u8),
     Starting,
     /// Soloist работает, но устройство ещё не выбрали в приложении Spotify.
     NotPaired,
@@ -62,6 +66,8 @@ pub struct State {
     /// Что запустить, когда остановится текущий.
     next: Option<Config>,
     is_stopping: bool,
+    /// Soloist только что скачан. Если он и такой устарел, второй раз качать незачем.
+    is_fresh: bool,
     launches: u64,
     track: Option<NowPlaying>,
     status: Status,
@@ -80,6 +86,7 @@ impl Default for State {
             running: None,
             next: None,
             is_stopping: false,
+            is_fresh: false,
             launches: 0,
             track: None,
             status: Status::Idle,
@@ -187,15 +194,18 @@ impl State {
     }
 }
 
-/// Запускает Soloist с текущими настройками.
-pub fn start(app: &mut App) {
+/// Запускает Soloist с текущими настройками. Если его ещё нет, сначала скачивает.
+pub fn start(app: &mut App) -> Task<AppMessage> {
+    if matches!(app.player.connection, Connection::Installing(_)) {
+        // Запустим, когда скачается.
+        return Task::none();
+    }
     let Some(api_key) = app.auth.soloist_key.clone() else {
         app.player.connection = Connection::NotSet;
-        return;
+        return Task::none();
     };
-    let program = match app.settings.soloist_path.as_str() {
-        "" => "soloist".to_owned(),
-        path => path.to_owned(),
+    let Some(program) = install::installed() else {
+        return install(app);
     };
     app.player.launches += 1;
     app.player.launch(Config {
@@ -204,6 +214,37 @@ pub fn start(app: &mut App) {
         device_name: soloist::device_name(),
         launch: app.player.launches,
     });
+    Task::none()
+}
+
+fn install(app: &mut App) -> Task<AppMessage> {
+    app.player.connection = Connection::Installing(0);
+    Task::run(install::install(), |progress| {
+        AppMessage::Player(Message::Install(progress))
+    })
+}
+
+fn install_progress(app: &mut App, progress: Progress) -> Task<AppMessage> {
+    match progress {
+        Progress::Percent(percent) => {
+            app.player.connection = Connection::Installing(percent);
+            Task::none()
+        }
+        Progress::Done(Ok(())) => {
+            app.player.is_fresh = true;
+            app.player.connection = Connection::NotSet;
+            // Пока качали, из аккаунта могли выйти.
+            if app.client.is_some() {
+                start(app)
+            } else {
+                Task::none()
+            }
+        }
+        Progress::Done(Err(error)) => {
+            app.player.connection = Connection::Stopped(StopReason::NotInstalled(error));
+            Task::none()
+        }
+    }
 }
 
 /// Время на экране тикает, только когда окно открыто.
@@ -260,9 +301,10 @@ pub fn update(app: &mut App, message: Message) -> Task<AppMessage> {
             let volume = app.player.volume;
             send_or_notify(app, Command::SetVolume(volume))
         }
+        Message::Install(progress) => install_progress(app, progress),
         Message::Restart => {
-            start(app);
-            Task::none()
+            app.player.is_fresh = false;
+            start(app)
         }
         // Само сообщение перерисовывает время.
         Message::Tick => Task::none(),
@@ -293,9 +335,15 @@ fn soloist_event(app: &mut App, event: Event) -> Task<AppMessage> {
             player.link = None;
             player.is_stopping = false;
             player.forget_track();
+            let is_old = reason == StopReason::Expired && !player.is_fresh;
             player.connection = Connection::Stopped(reason);
             if app.is_closing {
                 return iced::exit();
+            }
+            // Каждая версия Soloist живёт 90 дней, обновляем её сами.
+            if is_old && app.client.is_some() {
+                app.player.next = None;
+                return install(app);
             }
             if let Some(next) = app.player.next.take() {
                 app.player.launch(next);
@@ -347,6 +395,9 @@ impl State {
             Connection::NotSet => {
                 "Чтобы слушать музыку, добавь ключ Soloist в настройках".to_owned()
             }
+            Connection::Installing(percent) => {
+                format!("Скачиваю плеер Soloist с сайта Spotify… {percent}%")
+            }
             Connection::Starting => "Soloist запускается…".to_owned(),
             Connection::NotPaired => format!(
                 "Открой приложение Spotify в этой же сети и выбери устройство «{}»",
@@ -364,7 +415,7 @@ mod tests {
 
     fn config(launch: u64) -> Config {
         Config {
-            program: "soloist".to_owned(),
+            program: "soloist".into(),
             api_key: "key".to_owned(),
             device_name: "151W".to_owned(),
             launch,

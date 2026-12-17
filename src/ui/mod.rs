@@ -2,6 +2,7 @@
 
 pub mod cover_image;
 pub mod covers;
+pub mod hover_cell;
 pub mod icons;
 pub mod menu_area;
 pub mod popup;

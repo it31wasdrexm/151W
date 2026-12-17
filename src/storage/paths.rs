@@ -30,6 +30,14 @@ pub fn soloist_dir() -> Result<PathBuf, Error> {
     xdg_dir("XDG_DATA_HOME", ".local/share").map(|dir| dir.join("soloist"))
 }
 
+/// Сама программа Soloist, скачанная с сервера Spotify.
+pub fn soloist_program_dir() -> Result<PathBuf, Error> {
+    #[cfg(windows)]
+    return local_dir("soloist-app");
+    #[cfg(not(windows))]
+    xdg_dir("XDG_DATA_HOME", ".local/share").map(|dir| dir.join("soloist-app"))
+}
+
 #[cfg(windows)]
 fn local_dir(name: &str) -> Result<PathBuf, Error> {
     from_env("LOCALAPPDATA")
