@@ -2,18 +2,19 @@
 
 use std::ops::Range;
 
-use iced::widget::{column, scrollable, space};
+use iced::widget::scrollable;
 use iced::{Fill, Task};
 
-use super::Element;
+use super::rows::Rows;
+use super::{Element, theme};
 use crate::app::Message;
 
-/// Запас строк сверху и снизу, чтобы при прокрутке не мелькали пустые места.
-const OVERSCAN: usize = 4;
+/// Запас строк сверху и снизу. Больше не нужно: список обновляется раньше, чем рисуется.
+const OVERSCAN: usize = 1;
 /// Высота до первого события прокрутки: оно приходит сразу после показа списка.
 const INITIAL_HEIGHT: f32 = 900.0;
 /// Отступ до полосы прокрутки: без него она закрывает кнопки справа.
-const SCROLLBAR_GAP: f32 = 6.0;
+const SCROLLBAR_GAP: f32 = 4.0;
 
 /// Какая часть списка сейчас на экране.
 #[derive(Clone, Copy)]
@@ -47,6 +48,11 @@ impl Viewport {
         let end = (last + OVERSCAN).min(count);
         first.saturating_sub(OVERSCAN).min(end)..end
     }
+
+    /// Больше строк одновременно не бывает. Зависит только от высоты окна.
+    fn capacity(&self, row_height: f32) -> usize {
+        (self.height / row_height).ceil() as usize + 1 + OVERSCAN * 2
+    }
 }
 
 pub fn view<'a>(
@@ -58,12 +64,17 @@ pub fn view<'a>(
     row: impl Fn(usize) -> Element<'a>,
 ) -> Element<'a> {
     let visible = viewport.visible_rows(row_height, count);
-    let above = visible.start as f32 * row_height;
-    let below = (count - visible.end) as f32 * row_height;
-    let rows = column(visible.map(row));
-    scrollable(column![space().height(above), rows, space().height(below)])
+    let rows = Rows {
+        first: visible.start,
+        capacity: viewport.capacity(row_height),
+        rows: visible.map(row).collect(),
+        count,
+        row_height,
+    };
+    scrollable(rows)
         .id(id)
-        .spacing(SCROLLBAR_GAP)
+        .direction(theme::scrollbar(Some(SCROLLBAR_GAP)))
+        .style(theme::scroll)
         .on_scroll(move |viewport| on_scroll(viewport.into()))
         .width(Fill)
         .height(Fill)
@@ -85,9 +96,21 @@ mod tests {
             offset: 1000.0,
             height: 500.0,
         };
-        assert_eq!(viewport.visible_rows(50.0, 1000), 16..34);
-        assert_eq!(viewport.visible_rows(50.0, 25), 16..25);
+        assert_eq!(viewport.visible_rows(50.0, 1000), 19..31);
+        assert_eq!(viewport.visible_rows(50.0, 25), 19..25);
         assert_eq!(viewport.visible_rows(50.0, 3), 3..3);
         assert_eq!(viewport.visible_rows(50.0, 0), 0..0);
+    }
+
+    #[test]
+    fn visible_rows_always_fit_into_capacity() {
+        for step in 0..500 {
+            let viewport = Viewport {
+                offset: step as f32 * 7.3,
+                height: 433.0,
+            };
+            let rows = viewport.visible_rows(54.0, 10_000);
+            assert!(rows.len() <= viewport.capacity(54.0));
+        }
     }
 }

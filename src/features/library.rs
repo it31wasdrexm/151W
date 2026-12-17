@@ -1,18 +1,17 @@
-//! Библиотека пользователя: подписки, плейлисты и последние лайки.
+//! Библиотека пользователя: профиль, подписки и плейлисты.
 
 use iced::Task;
 
 use crate::app::{App, Message as AppMessage};
 use crate::spotify::Error;
-use crate::spotify::models::{Entry, Page, Track};
+use crate::spotify::models::{Entry, Profile};
 use crate::storage::library_cache::{self, Snapshot};
 
 #[derive(Clone)]
 pub enum Part {
-    User(String),
+    User(Profile),
     Artists(Vec<Entry>),
     Playlists(Vec<Entry>),
-    Liked(Page<Track>),
 }
 
 #[derive(Clone)]
@@ -48,13 +47,11 @@ pub fn load(app: &mut App) -> Task<AppMessage> {
     let id = app.next_id();
     app.library.load_id = id;
 
-    let (user, artists, playlists, liked) =
-        (client.clone(), client.clone(), client.clone(), client);
+    let (user, artists, playlists) = (client.clone(), client.clone(), client);
     let parts = [
-        Task::future(async move { user.user_id().await.map(Part::User) }),
+        Task::future(async move { user.profile().await.map(Part::User) }),
         Task::future(async move { artists.followed_artists().await.map(Part::Artists) }),
         Task::future(async move { playlists.playlists().await.map(Part::Playlists) }),
-        Task::future(async move { liked.liked_tracks(0).await.map(Part::Liked) }),
     ];
     app.library.parts_left = parts.len() as u8;
     Task::batch(parts).map(move |part| AppMessage::Library(Message::Loaded(id, part)))
@@ -84,13 +81,9 @@ pub fn update(app: &mut App, message: Message) -> Task<AppMessage> {
 fn apply(app: &mut App, part: Part) {
     let data = &mut app.library.data;
     match part {
-        Part::User(id) => data.user_id = id,
+        Part::User(user) => data.user = user,
         Part::Artists(artists) => data.artists = artists,
         Part::Playlists(playlists) => data.playlists = playlists,
-        Part::Liked(page) => {
-            app.likes.remember_liked(&page.items);
-            data.liked = page.items;
-        }
     }
 }
 
@@ -111,13 +104,5 @@ pub fn clear(app: &mut App) {
     app.library = State::default();
     if let Err(error) = library_cache::clear() {
         eprintln!("копия библиотеки не удалена: {error}");
-    }
-}
-
-pub fn like_changed(app: &mut App, track: &Track, is_liked: bool) {
-    let liked = &mut app.library.data.liked;
-    liked.retain(|other| other.uri != track.uri);
-    if is_liked {
-        liked.insert(0, track.clone());
     }
 }

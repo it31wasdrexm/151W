@@ -1,0 +1,178 @@
+#!/usr/bin/env python3
+"""Draws the app icons and saves them as a small font: assets/icons.ttf.
+
+Run after changing an icon: python3 assets/build-icons.py (needs fontTools).
+Every icon lives on a 24x24 grid, y goes down. The codes must match src/ui/icons.rs.
+"""
+
+import math
+from pathlib import Path
+
+from fontTools.fontBuilder import FontBuilder
+from fontTools.pens.ttGlyphPen import TTGlyphPen
+
+GRID = 24
+SCALE = 40
+EM = GRID * SCALE
+STROKE = 1.8
+FIRST_CODE = 0xE000
+
+
+def area(points):
+    pairs = zip(points, points[1:] + points[:1])
+    return sum(x1 * y2 - x2 * y1 for (x1, y1), (x2, y2) in pairs)
+
+
+def fill(points):
+    """One contour. All contours turn the same way, so overlapping ones merge."""
+    return [points if area(points) > 0 else points[::-1]]
+
+
+def arc(cx, cy, radius, start=0, end=360, steps=24):
+    angles = [math.radians(start + (end - start) * i / steps) for i in range(steps + 1)]
+    return [(cx + radius * math.cos(a), cy + radius * math.sin(a)) for a in angles]
+
+
+def disc(cx, cy, radius, steps=14):
+    return fill(arc(cx, cy, radius, steps=steps)[:-1])
+
+
+def line(*points, width=STROKE):
+    half = width / 2
+    shapes = []
+    for (x1, y1), (x2, y2) in zip(points, points[1:]):
+        length = math.hypot(x2 - x1, y2 - y1)
+        if length == 0:
+            continue
+        dx, dy = (y1 - y2) / length * half, (x2 - x1) / length * half
+        shapes += fill([(x1 + dx, y1 + dy), (x2 + dx, y2 + dy), (x2 - dx, y2 - dy), (x1 - dx, y1 - dy)])
+    for x, y in points:
+        shapes += disc(x, y, half)
+    return shapes
+
+
+def ring(cx, cy, radius):
+    return line(*arc(cx, cy, radius))
+
+
+def solid(*points):
+    """Filled shape with slightly rounded corners."""
+    return fill(list(points)) + line(*points, points[0], width=1.2)
+
+
+def rect(x1, y1, x2, y2):
+    return solid((x1, y1), (x2, y1), (x2, y2), (x1, y2))
+
+
+def heart(scale):
+    points = []
+    for i in range(40):
+        t = 2 * math.pi * i / 40
+        x = 16 * math.sin(t) ** 3
+        y = 13 * math.cos(t) - 5 * math.cos(2 * t) - 2 * math.cos(3 * t) - math.cos(4 * t)
+        points.append((12 + x * scale, 11.4 - y * scale))
+    return points
+
+
+def gear():
+    teeth = []
+    for i in range(8):
+        a = math.radians(45 * i)
+        teeth += line(
+            (12 + 7 * math.cos(a), 12 + 7 * math.sin(a)),
+            (12 + 8.8 * math.cos(a), 12 + 8.8 * math.sin(a)),
+            width=3,
+        )
+    return ring(12, 12, 6.6) + ring(12, 12, 2.6) + teeth
+
+
+REPEAT = (
+    line((17, 2.8), (20.2, 6), (17, 9.2))
+    + line((3.8, 11.5), (3.8, 9), (4.7, 6.9), (6.8, 6), (20.2, 6))
+    + line((7, 14.8), (3.8, 18), (7, 21.2))
+    + line((20.2, 12.5), (20.2, 15), (19.3, 17.1), (17.2, 18), (3.8, 18))
+)
+
+ICONS = [
+    ("play", solid((7.5, 5), (19, 12), (7.5, 19))),
+    ("pause", rect(7, 5.5, 9.4, 18.5) + rect(14.6, 5.5, 17, 18.5)),
+    ("next", solid((5.5, 5.5), (15.5, 12), (5.5, 18.5)) + rect(17.4, 5.5, 18.6, 18.5)),
+    ("previous", solid((18.5, 5.5), (8.5, 12), (18.5, 18.5)) + rect(5.4, 5.5, 6.6, 18.5)),
+    (
+        "shuffle",
+        line((3, 7), (6.8, 7), (15.6, 17), (21, 17))
+        + line((3, 17), (6.8, 17), (9.4, 14))
+        + line((13, 10), (15.6, 7), (21, 7))
+        + line((18, 4), (21, 7), (18, 10))
+        + line((18, 14), (21, 17), (18, 20)),
+    ),
+    ("repeat", REPEAT),
+    ("repeat_one", REPEAT + line((10.9, 10.4), (12.4, 9.6), (12.4, 14.4), width=1.7)),
+    ("heart", fill(heart(0.6))),
+    ("heart_outline", line(*heart(0.55), heart(0.55)[0])),
+    (
+        "queue",
+        line((4, 6), (20, 6))
+        + line((4, 11), (12.5, 11))
+        + line((4, 16), (12.5, 16))
+        + line((18, 12), (18, 20))
+        + line((14, 16), (22, 16)),
+    ),
+    ("plus", line((12, 5), (12, 19)) + line((5, 12), (19, 12))),
+    ("remove", ring(12, 12, 8.6) + line((8, 12), (16, 12))),
+    ("dots", disc(5.5, 12, 1.8) + disc(12, 12, 1.8) + disc(18.5, 12, 1.8)),
+    ("search", ring(10.5, 10.5, 6.4) + line((15.3, 15.3), (20.3, 20.3))),
+    (
+        "home",
+        line((3.5, 11.5), (12, 4), (20.5, 11.5)) + line((6, 9.8), (6, 20), (18, 20), (18, 9.8)),
+    ),
+    ("back", line((15, 5), (8, 12), (15, 19))),
+    ("forward", line((9, 5), (16, 12), (9, 19))),
+    ("close", line((6, 6), (18, 18)) + line((18, 6), (6, 18))),
+    ("settings", gear()),
+    (
+        "volume",
+        solid((4, 9.6), (7.2, 9.6), (11.5, 6), (11.5, 18), (7.2, 14.4), (4, 14.4))
+        + line(*arc(11.5, 12, 4.4, -45, 45, 8))
+        + line(*arc(11.5, 12, 8, -48, 48, 10)),
+    ),
+    (
+        "open",
+        line((14, 4), (20, 4), (20, 10))
+        + line((20, 4), (11, 13))
+        + line((10, 6), (4.8, 6), (4.8, 19.2), (18, 19.2), (18, 14)),
+    ),
+    ("person", ring(12, 8.2, 3.9) + line(*arc(12, 20.2, 7.4, 180, 360, 16))),
+]
+
+
+def glyph(shapes):
+    pen = TTGlyphPen(None)
+    for shape in shapes:
+        points = [(round(x * SCALE), round((GRID - y) * SCALE)) for x, y in shape]
+        pen.moveTo(points[0])
+        for point in points[1:]:
+            pen.lineTo(point)
+        pen.closePath()
+    return pen.glyph()
+
+
+def main():
+    names = [".notdef"] + [name for name, _ in ICONS]
+    glyphs = {name: glyph(shapes) for name, shapes in ICONS}
+    glyphs[".notdef"] = glyph([])
+    font = FontBuilder(EM, isTTF=True)
+    font.setupGlyphOrder(names)
+    font.setupCharacterMap({FIRST_CODE + i: name for i, (name, _) in enumerate(ICONS)})
+    font.setupGlyf(glyphs)
+    font.setupHorizontalMetrics({name: (EM, glyphs[name].xMin if glyphs[name].numberOfContours else 0) for name in names})
+    font.setupHorizontalHeader(ascent=EM, descent=0)
+    # Without psName the app silently ignores the font.
+    font.setupNameTable({"familyName": "151W Icons", "styleName": "Regular", "psName": "151W-Icons"})
+    font.setupOS2(sTypoAscender=EM, sTypoDescender=0, sTypoLineGap=0, usWinAscent=EM, usWinDescent=0)
+    font.setupPost(keepGlyphNames=False)
+    font.save(Path(__file__).with_name("icons.ttf"))
+
+
+if __name__ == "__main__":
+    main()

@@ -4,7 +4,7 @@ use std::collections::{HashMap, HashSet};
 
 use iced::Task;
 
-use super::{library, playlist};
+use super::playlist;
 use crate::app::{App, Message as AppMessage};
 use crate::spotify::Error;
 use crate::spotify::models::Track;
@@ -27,10 +27,12 @@ impl Likes {
         self.known.get(uri).copied().unwrap_or(false)
     }
 
-    /// Треки из списка лайков проверять не нужно.
+    /// Треки из списка лайков проверять не нужно: их могли лайкнуть и на телефоне.
     pub fn remember_liked(&mut self, tracks: &[Track]) {
         for track in tracks {
-            self.known.entry(track.uri.clone()).or_insert(true);
+            if !self.saving.contains(&track.uri) {
+                self.known.insert(track.uri.clone(), true);
+            }
         }
     }
 }
@@ -78,7 +80,6 @@ pub fn update(app: &mut App, message: Message) -> Task<AppMessage> {
             app.likes.saving.remove(&track.uri);
             match result {
                 Ok(()) => {
-                    library::like_changed(app, &track, is_liked);
                     playlist::like_changed(app, is_liked);
                     Task::none()
                 }

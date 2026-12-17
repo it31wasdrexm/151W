@@ -1,19 +1,23 @@
 //! Вид нижнего плеера.
 
-use iced::widget::{column, container, row, slider, text};
+use iced::widget::{button, column, container, row, slider, text};
 use iced::{Center, Fill, Right};
 
 use super::{Connection, Message, State, position};
 use crate::app::{App, Message as AppMessage, Route};
-use crate::soloist::protocol::Status;
+use crate::soloist::protocol::Repeat;
 use crate::soloist::{self, Command, StopReason};
+use crate::ui::Element;
 use crate::ui::covers::Shape;
-use crate::ui::widgets::{clock, cover, flat_button, hint, icon_button, line};
-use crate::ui::{Element, theme};
+use crate::ui::icons::{Icon, icon, toned};
+use crate::ui::theme::{self, Tone};
+use crate::ui::widgets::{clock, cover, flat_button, hint, icon_button, line, toggle_button};
 
-const HEIGHT: f32 = 76.0;
-const SIDE_WIDTH: f32 = 250.0;
+const HEIGHT: f32 = 84.0;
+const SIDE_WIDTH: f32 = 230.0;
 const VOLUME_WIDTH: f32 = 110.0;
+const SEEK_WIDTH: f32 = 520.0;
+const PLAY_PX: f32 = 36.0;
 const SEEK_STEP_MS: f64 = 1000.0;
 
 pub fn view(app: &App) -> Element<'_> {
@@ -23,10 +27,9 @@ pub fn view(app: &App) -> Element<'_> {
         _ => problem(state),
     };
     container(content.spacing(20).align_y(Center))
-        .padding([8, 16])
+        .padding([0, 16])
         .width(Fill)
         .center_y(HEIGHT)
-        .style(theme::panel)
         .into()
 }
 
@@ -57,29 +60,49 @@ fn now_playing(app: &App) -> Element<'_> {
     row![
         cover(app.covers(), track.cover.as_deref(), Shape::Row),
         column![
-            line(track.name.as_str(), 14, theme::TEXT),
-            line(track.artists.as_str(), 12, theme::MUTED),
-        ],
+            line(track.name.as_str(), 14, Tone::Text),
+            line(track.artists.as_str(), 12, Tone::Muted),
+        ]
+        .spacing(2),
     ]
-    .spacing(10)
+    .spacing(12)
     .align_y(Center)
     .width(SIDE_WIDTH)
     .into()
 }
 
 fn controls(state: &State) -> Element<'_> {
-    let is_playing = matches!(state.status, Status::Playing | Status::Buffering);
-    let (icon, toggle) = if is_playing {
-        ("❚❚", Command::Pause)
-    } else {
-        ("▶", Command::Play)
-    };
     let has_track = state.track.is_some();
-    let press = |command| has_track.then(|| AppMessage::Player(Message::Send(command)));
+    let press = |message| has_track.then_some(AppMessage::Player(message));
+    let play_icon = if state.is_playing() {
+        Icon::Pause
+    } else {
+        Icon::Play
+    };
+    let play = button(container(icon(play_icon, 19)).center(PLAY_PX))
+        .padding(0)
+        .style(theme::play)
+        .on_press_maybe(press(Message::TogglePlay));
+    let repeat = state.options.repeat;
+    let repeat_icon = if repeat == Repeat::Track {
+        Icon::RepeatOne
+    } else {
+        Icon::Repeat
+    };
     let buttons = row![
-        icon_button("|◀", press(Command::Previous)),
-        icon_button(icon, press(toggle)),
-        icon_button("▶|", press(Command::Next)),
+        toggle_button(
+            Icon::Shuffle,
+            state.options.shuffle,
+            press(Message::ToggleShuffle)
+        ),
+        icon_button(Icon::Previous, press(Message::Send(Command::Previous))),
+        play,
+        icon_button(Icon::Next, press(Message::Send(Command::Next))),
+        toggle_button(
+            repeat_icon,
+            repeat != Repeat::Off,
+            press(Message::CycleRepeat)
+        ),
     ]
     .spacing(10)
     .align_y(Center);
@@ -99,22 +122,24 @@ fn seek_bar(state: &State) -> Element<'_> {
         AppMessage::Player(Message::SeekMoved(position))
     })
     .step(SEEK_STEP_MS)
+    .style(theme::rail)
     .on_release(AppMessage::Player(Message::SeekReleased));
-    let time = |value| text(clock(value)).size(12).color(theme::MUTED);
-    row![time(current), bar, time(duration)]
+    let time = |value| text(clock(value)).size(12).style(theme::text(Tone::Muted));
+    let content = row![time(current), bar, time(duration)]
         .spacing(10)
-        .align_y(Center)
-        .into()
+        .align_y(Center);
+    container(content).max_width(SEEK_WIDTH).into()
 }
 
 fn volume(state: &State) -> Element<'_> {
     let bar = slider(0..=100, state.volume, |volume| {
         AppMessage::Player(Message::VolumeMoved(volume))
     })
+    .style(theme::rail)
     .on_release(AppMessage::Player(Message::VolumeReleased))
     .width(VOLUME_WIDTH);
-    container(row![hint("Громкость"), bar].spacing(10).align_y(Center))
-        .width(SIDE_WIDTH)
-        .align_x(Right)
-        .into()
+    let content = row![toned(Icon::Volume, 18, Tone::Muted), bar]
+        .spacing(10)
+        .align_y(Center);
+    container(content).width(SIDE_WIDTH).align_x(Right).into()
 }

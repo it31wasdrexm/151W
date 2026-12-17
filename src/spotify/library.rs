@@ -4,9 +4,9 @@ use reqwest::Method;
 use serde_json::json;
 
 use super::dto::{
-    Album, ApiTrack, FollowedArtists, Paging, Playlist, PlaylistItem, Profile, SavedTrack,
+    Album, ApiProfile, ApiTrack, FollowedArtists, Paging, Playlist, PlaylistItem, SavedTrack,
 };
-use super::models::{Entry, Page, Track};
+use super::models::{Entry, Page, Profile, Track};
 use super::{Client, Error};
 
 const PAGE: u32 = 50;
@@ -15,8 +15,8 @@ const ALBUMS_PAGE: u32 = 10;
 const MAX_CHECKED_URIS: usize = 40;
 
 impl Client {
-    pub async fn user_id(&self) -> Result<String, Error> {
-        Ok(self.get::<Profile>("/me", &[]).await?.id)
+    pub async fn profile(&self) -> Result<Profile, Error> {
+        Ok(self.get::<ApiProfile>("/me", &[]).await?.into_profile())
     }
 
     pub async fn followed_artists(&self) -> Result<Vec<Entry>, Error> {

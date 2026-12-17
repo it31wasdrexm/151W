@@ -5,79 +5,71 @@
 <h1 align="center">151W</h1>
 
 <p align="center">
-  Spotify and SoundCloud in one lightweight window.<br>
+  A lightweight music player for slow PCs. Works with your Spotify Premium account.<br>
   Windows and Linux.
 </p>
 
 ---
 
-151W is a small launcher for your music services. Open it, click a big card (or press
-<kbd>1</kbd> / <kbd>2</kbd>) and you are in Spotify or SoundCloud: the real websites,
-logged in with your own account. Only one service is open at a time, so the other one
-does not waste memory.
+151W is a small native app written in Rust. There is no browser inside: it draws its own
+window, asks the Spotify Web API for your library and plays music through
+[Spotify Soloist](https://developer.spotify.com/documentation/soloist), a small official
+player that runs in the background.
 
-## How it works
+## Features
 
-```mermaid
-flowchart LR
-  U([You]) --> H[Home screen<br>two big cards]
-  H -->|1| S[Spotify website]
-  H -->|2| C[SoundCloud website]
-  S <-->|switching closes<br>the other service| C
-  S -.Home.-> H
-  C -.Home.-> H
-```
+- Your playlists, followed artists and liked tracks one click away
+- Search for tracks, artists, albums and playlists
+- Artist pages with tracks, albums and singles
+- Like tracks, add them to the queue or to a playlist, remove them from your playlists
+- Play, pause, skip, seek, volume, shuffle and repeat (the whole list or one track)
+- Dark (pure black) and light themes
+- Pin any playlist, album or artist to the sidebar with a right click
 
-| | Windows | Linux |
-|---|---|---|
-| App | Tauri 2 (Rust) | Electron (castLabs build with Widevine) |
-| Web engine | WebView2 | Chromium |
-| Interface | shared `ui/` | shared `ui/` |
+## What you need
 
-More details: [how it works](docs/how-it-works.md).
+151W does not come with any keys: everyone uses their own.
+
+- A **Spotify Premium** account
+- A **Client ID** from the [Spotify Dashboard](https://developer.spotify.com/dashboard)
+- **Soloist** and its [API key](https://developer.spotify.com/dashboard/soloist)
 
 ## Install
 
-**Linux** (Debian / Ubuntu, x86-64):
+Download the app from the [Releases](https://github.com/it31wasdrexm/151W/releases) page
+(version 0.2.0 or newer), or [build it yourself](docs/building.md).
 
-```bash
-curl -fsSL https://raw.githubusercontent.com/it31wasdrexm/151W/main/scripts/install-linux.sh | bash
-```
+## First start
 
-**Windows** (10 / 11, x64), in PowerShell:
+1. Create an app in the [Spotify Dashboard](https://developer.spotify.com/dashboard) and add
+   this Redirect URI: `http://127.0.0.1:8888/callback`
+2. [Download Soloist](https://developer.spotify.com/documentation/soloist/reference/downloads-and-updates),
+   unpack it and create an [API key](https://developer.spotify.com/dashboard/soloist) for it.
+3. Start 151W, fill in the Client ID, the Soloist key and the full path to the `soloist` file,
+   then press the login button.
+4. Once only: open the Spotify app on a phone or PC in the same network, with the same account,
+   and choose the device **151W (your computer name)**.
 
-```powershell
-irm https://raw.githubusercontent.com/it31wasdrexm/151W/main/scripts/install-windows.ps1 | iex
-```
+After that 151W works on its own.
 
-**Update:** run the same command again. It always installs the latest release.
+> A Soloist build works for 90 days. When it expires, 151W tells you and links to the new one.
 
-You can also download the `.deb` or the Windows `-setup.exe` by hand from the
-[Releases](https://github.com/it31wasdrexm/151W/releases) page.
-
-> You need a Spotify Premium account to play music in the Spotify web player.
-
-## Build it yourself
-
-See [building](docs/building.md). In short:
-
-```bash
-# Linux
-cd linux && npm install && npm start
-
-# Windows
-cd windows/src-tauri && cargo tauri dev
-```
+The interface is in Russian for now.
 
 ## Docs
 
 - [How it works](docs/how-it-works.md)
 - [Building](docs/building.md)
 - [Releasing](docs/releasing.md)
-- [Roadmap](docs/roadmap.md)
 - [Memory measurements](docs/memory.md)
+- [Roadmap](docs/roadmap.md)
+
+## Licenses
+
+The text font is a modified Noto Sans under the
+[SIL Open Font License](assets/text-font-license.txt).
 
 ## Disclaimer
 
-151W is an unofficial project and is not affiliated with Spotify or SoundCloud.
-It shows their own websites and does not block ads or download music.
+151W is an unofficial, non-commercial project and is not affiliated with Spotify.
+It does not block ads or download music.

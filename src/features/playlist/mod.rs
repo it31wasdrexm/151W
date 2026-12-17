@@ -11,8 +11,8 @@ use crate::app::{App, Message as AppMessage};
 use crate::spotify::models::{Entry, Page, Track};
 use crate::spotify::{Error, PlayRequest};
 use crate::ui::covers::{Key, Shape};
+use crate::ui::track_row;
 use crate::ui::virtual_list::{self, Viewport};
-use crate::ui::widgets::TRACK_ROW_HEIGHT;
 
 const LIST_ID: &str = "tracks";
 /// Догружаем заранее, чтобы прокрутка не упиралась в конец.
@@ -128,7 +128,7 @@ fn load_more(app: &mut App) -> Task<AppMessage> {
 /// Открытый сейчас плейлист, если его можно менять.
 pub fn open_editable(app: &App) -> Option<&Entry> {
     match &app.tracks.as_ref()?.source {
-        Source::Playlist(playlist) if playlist.is_editable_by(&app.library.data.user_id) => {
+        Source::Playlist(playlist) if playlist.is_editable_by(&app.library.data.user.id) => {
             Some(playlist)
         }
         _ => None,
@@ -172,11 +172,13 @@ pub fn like_changed(app: &mut App, is_liked: bool) {
     }
 }
 
-/// Запуск списка без контекста, начиная с выбранного трека.
+/// Запуск списка без контекста, начиная с выбранного трека. После конца списка идёт
+/// его начало: иначе повтор и перемешка не знали бы про треки выше выбранного.
 pub fn play_tracks(tracks: &[Track], first: usize) -> PlayRequest {
-    let uris = tracks
+    let (before, after) = tracks.split_at(first.min(tracks.len()));
+    let uris = after
         .iter()
-        .skip(first)
+        .chain(before)
         .filter(|track| track.is_catalog_track())
         .take(MAX_SENT_TRACKS)
         .map(|track| track.uri.clone());
@@ -186,7 +188,7 @@ pub fn play_tracks(tracks: &[Track], first: usize) -> PlayRequest {
 impl State {
     fn visible_rows(&self) -> std::ops::Range<usize> {
         self.viewport
-            .visible_rows(TRACK_ROW_HEIGHT, self.tracks.len())
+            .visible_rows(track_row::HEIGHT, self.tracks.len())
     }
 
     fn play_from(&self, index: usize) -> PlayRequest {
@@ -200,6 +202,12 @@ impl State {
     }
 
     pub fn wanted_covers(&self, wanted: &mut HashSet<Key>) {
+        if let Source::Playlist(entry) | Source::Album(entry) = &self.source {
+            wanted.extend(entry.cover.clone().map(|url| Key {
+                url,
+                shape: Shape::Card,
+            }));
+        }
         let visible = &self.tracks[self.visible_rows()];
         wanted.extend(visible.iter().filter_map(|track| {
             Some(Key {
@@ -207,5 +215,36 @@ impl State {
                 shape: Shape::Row,
             })
         }));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn track(uri: &str) -> Track {
+        Track {
+            uri: uri.to_owned(),
+            name: String::new(),
+            artists: String::new(),
+            cover: None,
+            url: None,
+            duration_ms: 0,
+        }
+    }
+
+    #[test]
+    fn list_starts_from_chosen_track_and_wraps() {
+        let tracks = [
+            track("spotify:track:1"),
+            track("spotify:local:x"),
+            track("spotify:track:2"),
+            track("spotify:track:3"),
+        ];
+        let expected = ["spotify:track:2", "spotify:track:3", "spotify:track:1"];
+        assert_eq!(
+            play_tracks(&tracks, 2),
+            PlayRequest::Tracks(expected.map(str::to_owned).to_vec())
+        );
     }
 }

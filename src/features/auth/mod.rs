@@ -141,6 +141,7 @@ fn save(app: &mut App) -> Task<AppMessage> {
     let new = Settings {
         client_id: app.auth.client_id.trim().to_owned(),
         soloist_path: app.auth.soloist_path.trim().to_owned(),
+        theme: app.settings.theme,
     };
     if let Err(error) = settings::save(&new) {
         return app.notify(error.to_string());

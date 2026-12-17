@@ -1,23 +1,26 @@
-//! Меню трека: в очередь, в плейлист, убрать из плейлиста, открыть в Spotify.
+//! Меню трека: в очередь, в плейлист, убрать из плейлиста, лайк, открыть в Spotify.
 
-use iced::widget::{button, center, column, container, mouse_area, opaque, row, scrollable};
-use iced::{Fill, Task};
+use iced::widget::{button, column, scrollable};
+use iced::{Fill, Point, Size, Task};
 
 use super::{player, playlist};
-use crate::app::{App, Message as AppMessage};
+use crate::app::{App, Menu, Message as AppMessage};
 use crate::soloist::Command;
 use crate::spotify::Error;
 use crate::spotify::models::{Entry, Track};
-use crate::ui::widgets::{flat_button, hint, line};
-use crate::ui::{Element, theme};
+use crate::ui::icons::Icon;
+use crate::ui::popup::{self, ITEM_HEIGHT, Items};
+use crate::ui::theme::{self, Tone};
+use crate::ui::widgets::line;
+use crate::ui::{Element, popup::view as popup_view};
 
-const WIDTH: f32 = 380.0;
-const MAX_HEIGHT: f32 = 460.0;
+const WIDTH: f32 = 250.0;
+const MAX_PLAYLISTS_HEIGHT: f32 = 300.0;
 
 #[derive(Clone)]
 pub enum Message {
-    Open(Track),
-    Close,
+    Open(Track, Point),
+    ShowPage(Page),
     AddToQueue(Track),
     AddToPlaylist(Entry, Track),
     RemoveFromPlaylist(Entry, Track),
@@ -25,14 +28,33 @@ pub enum Message {
     Removed(Entry, Track, Result<(), Error>),
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Page {
+    Actions,
+    Playlists,
+}
+
+#[derive(Clone)]
+pub struct State {
+    track: Track,
+    anchor: Point,
+    page: Page,
+}
+
 pub fn update(app: &mut App, message: Message) -> Task<AppMessage> {
     match message {
-        Message::Open(track) => {
-            app.menu = Some(track);
+        Message::Open(track, anchor) => {
+            app.menu = Some(Menu::Track(State {
+                track,
+                anchor,
+                page: Page::Actions,
+            }));
             Task::none()
         }
-        Message::Close => {
-            app.menu = None;
+        Message::ShowPage(page) => {
+            if let Some(Menu::Track(menu)) = &mut app.menu {
+                menu.page = page;
+            }
             Task::none()
         }
         Message::AddToQueue(track) => {
@@ -76,66 +98,86 @@ pub fn update(app: &mut App, message: Message) -> Task<AppMessage> {
     }
 }
 
-pub fn view<'a>(app: &'a App, track: &'a Track) -> Element<'a> {
-    let menu = |message| AppMessage::Menu(message);
-    let mut actions = column![].spacing(6);
-    if track.is_catalog_track() {
-        let queue = menu(Message::AddToQueue(track.clone()));
-        actions = actions.push(flat_button("Добавить в очередь", Some(queue)));
-    }
-    if let Some(playlist) = playlist::open_editable(app) {
-        let remove = menu(Message::RemoveFromPlaylist(playlist.clone(), track.clone()));
-        actions = actions.push(flat_button("Убрать из этого плейлиста", Some(remove)));
-    }
-    if let Some(url) = &track.url {
-        let open = AppMessage::OpenUrl(url.clone());
-        actions = actions.push(flat_button("Открыть в Spotify", Some(open)));
-    }
-
-    let content = column![
-        row![
-            column![
-                line(track.name.as_str(), 16, theme::TEXT),
-                line(track.artists.as_str(), 12, theme::MUTED),
-            ],
-            flat_button("×", Some(menu(Message::Close))),
-        ],
-        actions,
-        playlists(app, track),
-    ]
-    .spacing(14);
-    let dialog = container(content)
-        .padding(18)
-        .width(WIDTH)
-        .max_height(MAX_HEIGHT)
-        .style(theme::dialog);
-    let backdrop = container(center(opaque(dialog)))
-        .width(Fill)
-        .height(Fill)
-        .style(theme::backdrop);
-    opaque(mouse_area(backdrop).on_press(menu(Message::Close)))
+pub fn view<'a>(app: &'a App, menu: &'a State, window: Size) -> Element<'a> {
+    let items = match menu.page {
+        Page::Actions => actions(app, &menu.track),
+        Page::Playlists => playlists(app, &menu.track),
+    };
+    popup_view(items, menu.anchor, WIDTH, window, AppMessage::CloseMenu)
 }
 
-fn playlists<'a>(app: &'a App, track: &'a Track) -> Element<'a> {
-    if !track.is_catalog_track() {
-        return hint("Этот файл нельзя добавить в плейлист");
+fn actions<'a>(app: &'a App, track: &'a Track) -> Items<'a> {
+    let mut items = Items::default();
+    if track.is_catalog_track() {
+        let is_liked = app.likes.is_liked(&track.uri);
+        let (icon, label) = if is_liked {
+            (Icon::Heart, "Убрать из любимых")
+        } else {
+            (Icon::HeartOutline, "Добавить в любимые")
+        };
+        items = items
+            .add(
+                Icon::Queue,
+                "Добавить в очередь",
+                AppMessage::Menu(Message::AddToQueue(track.clone())),
+            )
+            .add_submenu(
+                Icon::Plus,
+                "Добавить в плейлист",
+                AppMessage::Menu(Message::ShowPage(Page::Playlists)),
+            )
+            .add(icon, label, AppMessage::SetLiked(track.clone(), !is_liked));
     }
+    if let Some(playlist) = playlist::open_editable(app) {
+        let remove = Message::RemoveFromPlaylist(playlist.clone(), track.clone());
+        items = items.add(
+            Icon::Remove,
+            "Убрать из плейлиста",
+            AppMessage::Menu(remove),
+        );
+    }
+    match &track.url {
+        Some(url) => items.add_divider().add(
+            Icon::Open,
+            "Открыть в Spotify",
+            AppMessage::OpenUrl(url.clone()),
+        ),
+        None => items,
+    }
+}
+
+fn playlists<'a>(app: &'a App, track: &'a Track) -> Items<'a> {
     let library = &app.library.data;
-    let editable = library
+    let editable: Vec<Element<'a>> = library
         .playlists
         .iter()
-        .filter(|playlist| playlist.is_editable_by(&library.user_id))
-        .map(|playlist| {
-            button(line(playlist.name.as_str(), 14, theme::TEXT))
-                .width(Fill)
-                .padding([6, 8])
-                .style(theme::flat(false))
-                .on_press_with(move || {
-                    AppMessage::Menu(Message::AddToPlaylist(playlist.clone(), track.clone()))
-                })
-                .into()
-        });
-    column![hint("Добавить в плейлист:"), scrollable(column(editable))]
-        .spacing(6)
+        .filter(|playlist| playlist.is_editable_by(&library.user.id))
+        .map(|playlist| playlist_item(playlist, track))
+        .collect();
+    let back = AppMessage::Menu(Message::ShowPage(Page::Actions));
+    let items = Items::default()
+        .add(Icon::Back, "Назад", back)
+        .add_divider();
+    if editable.is_empty() {
+        return items.add_hint("Своих плейлистов нет");
+    }
+    let height = (editable.len() as f32 * ITEM_HEIGHT).min(MAX_PLAYLISTS_HEIGHT);
+    let list = scrollable(column(editable))
+        .direction(theme::scrollbar(None))
+        .style(theme::scroll)
+        .width(Fill)
+        .height(height);
+    items.add_element(list, height)
+}
+
+fn playlist_item<'a>(playlist: &'a Entry, track: &'a Track) -> Element<'a> {
+    button(line(playlist.name.as_str(), 14, Tone::Text))
+        .width(Fill)
+        .height(popup::ITEM_HEIGHT)
+        .padding([9, 10])
+        .style(theme::flat(false))
+        .on_press_with(move || {
+            AppMessage::Menu(Message::AddToPlaylist(playlist.clone(), track.clone()))
+        })
         .into()
 }

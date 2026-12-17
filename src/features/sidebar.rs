@@ -1,17 +1,19 @@
 //! Левая панель: закреплённое, лайки, плейлисты и артисты.
 
-use iced::widget::{button, column, container, mouse_area, text};
-use iced::{Fill, Task};
+use iced::widget::{button, column, container, mouse_area, row, text};
+use iced::{Center, Fill, Task};
 
 use super::playlist::Source;
 use crate::app::{App, Message as AppMessage, Route};
 use crate::spotify::models::Entry;
+use crate::ui::icons::{Icon, toned};
+use crate::ui::theme::Tone;
 use crate::ui::virtual_list::{self, Viewport};
 use crate::ui::widgets::line;
 use crate::ui::{Element, theme};
 
-const WIDTH: f32 = 230.0;
-const ROW_HEIGHT: f32 = 32.0;
+const WIDTH: f32 = 200.0;
+const ROW_HEIGHT: f32 = 34.0;
 const LIST_ID: &str = "sidebar";
 
 #[derive(Clone)]
@@ -26,7 +28,6 @@ pub struct State {
 
 enum Row<'a> {
     Header(&'static str),
-    Link(&'static str, Route),
     Entry(&'a Entry),
 }
 
@@ -47,14 +48,18 @@ pub fn view(app: &App) -> Element<'_> {
         |index| row_view(&rows[index], &app.route),
     );
     let top = column![
-        link("Главная", Route::Home, &app.route),
-        link("Настройки", Route::Settings, &app.route),
+        link(Some(Icon::Home), "Главная", Route::Home, &app.route),
+        link(
+            Some(Icon::Heart),
+            "Лайки",
+            Route::Tracks(Source::Liked),
+            &app.route
+        ),
     ];
     container(column![top, list].spacing(6))
         .padding(10)
         .width(WIDTH)
         .height(Fill)
-        .style(theme::panel)
         .into()
 }
 
@@ -65,7 +70,6 @@ fn rows(app: &App) -> Vec<Row<'_>> {
         rows.push(Row::Header("Закреплённое"));
         rows.extend(app.pins.iter().map(Row::Entry));
     }
-    rows.push(Row::Link("♥  Лайки", Route::Tracks(Source::Liked)));
     for (name, entries) in [
         ("Плейлисты", &library.playlists),
         ("Артисты", &library.artists),
@@ -80,26 +84,27 @@ fn rows(app: &App) -> Vec<Row<'_>> {
 
 fn row_view<'a>(row: &Row<'a>, current: &Route) -> Element<'a> {
     match row {
-        Row::Header(name) => container(text(*name).size(12).color(theme::MUTED))
-            .padding([10, 8])
+        Row::Header(name) => container(text(*name).size(12).style(theme::text(Tone::Muted)))
+            .padding([11, 8])
             .height(ROW_HEIGHT)
             .into(),
-        Row::Link(name, route) => link(name, route.clone(), current),
         Row::Entry(entry) => {
             let route = Route::for_entry(entry);
-            mouse_area(link(&entry.name, route, current))
+            mouse_area(link(None, &entry.name, route, current))
                 .on_right_press(AppMessage::TogglePin((*entry).clone()))
                 .into()
         }
     }
 }
 
-fn link<'a>(name: &'a str, route: Route, current: &Route) -> Element<'a> {
+fn link<'a>(icon: Option<Icon>, name: &'a str, route: Route, current: &Route) -> Element<'a> {
     let is_current = *current == route;
-    button(line(name, 14, theme::TEXT))
+    let tone = if is_current { Tone::Text } else { Tone::Muted };
+    let icon = icon.map(|icon| toned(icon, 18, tone));
+    button(row![icon, line(name, 14, tone)].spacing(12).align_y(Center))
         .width(Fill)
         .height(ROW_HEIGHT)
-        .padding([6, 8])
+        .padding([7, 8])
         .style(theme::flat(is_current))
         .on_press(AppMessage::Open(route))
         .into()

@@ -6,10 +6,11 @@ use iced::{Center, Fill};
 use super::{LIST_ID, Message, Source, State};
 use crate::app::{App, Message as AppMessage};
 use crate::features::player;
-use crate::ui::widgets::{
-    TRACK_ROW_HEIGHT, accent_button, flat_button, hint, line, title, track_row,
-};
-use crate::ui::{Element, theme, virtual_list};
+use crate::ui::covers::Shape;
+use crate::ui::theme::Tone;
+use crate::ui::track_row::{self, track_row};
+use crate::ui::widgets::{accent_button, cover, flat_button, hint, likes_cover, line};
+use crate::ui::{Element, virtual_list};
 
 impl State {
     pub fn view<'a>(&'a self, app: &'a App) -> Element<'a> {
@@ -24,27 +25,37 @@ impl State {
             virtual_list::view(
                 LIST_ID,
                 self.viewport,
-                TRACK_ROW_HEIGHT,
+                track_row::HEIGHT,
                 self.tracks.len(),
                 |viewport| AppMessage::Tracks(Message::Scrolled(viewport)),
                 |index| {
-                    track_row(app.track_context(), &self.tracks[index], move || {
-                        AppMessage::Player(player::Message::Play(self.play_from(index)))
-                    })
+                    track_row(
+                        app.track_context(),
+                        index + 1,
+                        &self.tracks[index],
+                        move || AppMessage::Player(player::Message::Play(self.play_from(index))),
+                    )
                 },
             )
         };
-        let mut page = column![self.header(), list].spacing(12);
+        let mut page = column![self.header(app), list].spacing(16);
         if self.has_failed {
             let retry = AppMessage::Tracks(Message::Retry);
             page = page.push(flat_button("Не загрузилось. Повторить", Some(retry)));
         }
-        page.padding([10, 20]).width(Fill).height(Fill).into()
+        page.padding([6, 20]).width(Fill).height(Fill).into()
     }
 
-    fn header(&self) -> Element<'_> {
+    fn header<'a>(&'a self, app: &'a App) -> Element<'a> {
+        let shape = Shape::Card;
+        let picture = match &self.source {
+            Source::Liked => likes_cover(shape.size() as f32, shape.radius()),
+            Source::Playlist(entry) | Source::Album(entry) => {
+                cover(app.covers(), entry.cover.as_deref(), shape)
+            }
+        };
         let (name, subtitle, url) = match &self.source {
-            Source::Liked => ("Лайкнутые треки", "", None),
+            Source::Liked => ("Лайкнутые треки", "Твоя музыка", None),
             Source::Playlist(entry) | Source::Album(entry) => (
                 entry.name.as_str(),
                 entry.subtitle.as_str(),
@@ -59,10 +70,15 @@ impl State {
             buttons = buttons.push(flat_button("Открыть в Spotify", Some(open)));
         }
         row![
-            column![title(name), line(subtitle, 13, theme::MUTED)],
-            buttons
+            picture,
+            column![
+                line(name, 30, Tone::Text),
+                line(subtitle, 13, Tone::Muted),
+                buttons,
+            ]
+            .spacing(10),
         ]
-        .spacing(12)
+        .spacing(22)
         .align_y(Center)
         .into()
     }

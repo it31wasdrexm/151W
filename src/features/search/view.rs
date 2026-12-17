@@ -1,22 +1,34 @@
 //! Вид поиска: поле ввода, вкладки и результаты.
 
 use iced::Fill;
-use iced::widget::{button, column, row, scrollable, text, text_input};
+use iced::widget::{column, container, row, text_input};
 
 use super::{Message, State, Tab};
 use crate::app::{App, Message as AppMessage};
 use crate::features::{player, playlist};
-use crate::ui::widgets::{cards, flat_button, hint, track_row};
+use crate::ui::icons::{self, Icon};
+use crate::ui::track_row::track_row;
+use crate::ui::widgets::{PAGE_PADDING, cards, chip, flat_button, hint, page};
 use crate::ui::{Element, theme};
 
 const INPUT_WIDTH: f32 = 420.0;
+const INPUT_RADIUS: f32 = 20.0;
 
 pub fn input(state: &State) -> Element<'_> {
-    text_input("Поиск", &state.text)
+    let icon = text_input::Icon {
+        font: icons::FONT,
+        code_point: Icon::Search.code(),
+        size: Some(18.into()),
+        spacing: 10.0,
+        side: text_input::Side::Left,
+    };
+    text_input("Что хочешь послушать?", &state.text)
+        .icon(icon)
         .on_input(|text| AppMessage::Search(Message::TextChanged(text)))
         .on_submit(AppMessage::Search(Message::Submit))
-        .padding(9)
+        .padding([10, 16])
         .size(14)
+        .style(theme::input(INPUT_RADIUS))
         .width(INPUT_WIDTH)
         .into()
 }
@@ -27,7 +39,7 @@ pub fn view(app: &App) -> Element<'_> {
         Tab::Tracks => {
             let tracks = &state.tracks.items;
             column(tracks.iter().enumerate().map(|(index, track)| {
-                track_row(app.track_context(), track, move || {
+                track_row(app.track_context(), index + 1, track, move || {
                     let request = playlist::play_tracks(tracks, index);
                     AppMessage::Player(player::Message::Play(request))
                 })
@@ -47,19 +59,15 @@ pub fn view(app: &App) -> Element<'_> {
     };
     let content = column![tabs(state), results, footer]
         .spacing(14)
-        .padding(20)
         .width(Fill);
-    scrollable(content).width(Fill).height(Fill).into()
+    page(container(content).padding(PAGE_PADDING))
 }
 
 fn tabs(state: &State) -> Element<'_> {
     row(Tab::ALL.map(|tab| {
-        button(text(tab.label()).size(14))
-            .padding([6, 12])
-            .style(theme::flat(tab == state.tab))
-            .on_press(AppMessage::Search(Message::TabChosen(tab)))
-            .into()
+        let choose = AppMessage::Search(Message::TabChosen(tab));
+        chip(tab.label(), tab == state.tab, choose)
     }))
-    .spacing(6)
+    .spacing(8)
     .into()
 }

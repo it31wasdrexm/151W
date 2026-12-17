@@ -9,7 +9,7 @@ use std::time::Duration;
 use iced::{Subscription, Task};
 
 use crate::app::{App, Message as AppMessage};
-use crate::soloist::protocol::{Entity, Position, Status};
+use crate::soloist::protocol::{Entity, Options, Position, Status};
 use crate::soloist::{self, Command, Config, Event, Link, Request, ServerMessage, StopReason};
 use crate::spotify::{Error, PlayRequest};
 use crate::ui::covers::{Key, Shape};
@@ -24,6 +24,10 @@ pub enum Message {
     Play(PlayRequest),
     PlayRequested(Result<(), Error>),
     Send(Command),
+    /// Пауза, если играет, иначе продолжить.
+    TogglePlay,
+    ToggleShuffle,
+    CycleRepeat,
     SeekMoved(f64),
     SeekReleased,
     VolumeMoved(u8),
@@ -62,6 +66,7 @@ pub struct State {
     track: Option<NowPlaying>,
     status: Status,
     position: Position,
+    options: Options,
     volume: u8,
     /// Куда тянут ползунок, пока его не отпустили.
     seek_target: Option<u64>,
@@ -79,6 +84,7 @@ impl Default for State {
             track: None,
             status: Status::Idle,
             position: Position::default(),
+            options: Options::default(),
             volume: 50,
             seek_target: None,
         }
@@ -90,7 +96,11 @@ impl State {
         self.running.is_some()
     }
 
-    pub fn playing_uri(&self) -> Option<&str> {
+    pub fn is_playing(&self) -> bool {
+        matches!(self.status, Status::Playing | Status::Buffering)
+    }
+
+    pub fn current_uri(&self) -> Option<&str> {
         self.track.as_ref().map(|track| track.uri.as_str())
     }
 
@@ -159,12 +169,15 @@ impl State {
                 item,
                 position,
                 volume,
+                options,
             } => {
                 self.status = status.unwrap_or(Status::Idle);
                 self.set_track(item);
                 self.position = position.unwrap_or_default();
                 self.volume = volume.unwrap_or(self.volume);
+                self.options = options.unwrap_or(self.options);
             }
+            ServerMessage::OptionsChanged { options } => self.options = options,
             ServerMessage::TrackChanged { item } => self.set_track(item),
             ServerMessage::PlaybackChanged { status } => self.status = status,
             ServerMessage::VolumeChanged { volume } => self.volume = volume,
@@ -210,6 +223,23 @@ pub fn update(app: &mut App, message: Message) -> Task<AppMessage> {
         Message::PlayRequested(Ok(())) => Task::none(),
         Message::PlayRequested(Err(error)) => app.fail(&error),
         Message::Send(command) => send_or_notify(app, command),
+        Message::TogglePlay => {
+            let command = if app.player.is_playing() {
+                Command::Pause
+            } else {
+                Command::Play
+            };
+            send_or_notify(app, command)
+        }
+        // Новый вид кнопок придёт от Soloist: так они всегда показывают правду.
+        Message::ToggleShuffle => {
+            let is_on = !app.player.options.shuffle;
+            send_or_notify(app, Command::SetShuffle(is_on))
+        }
+        Message::CycleRepeat => {
+            let commands = app.player.options.repeat.next().commands();
+            Task::batch(commands.map(|command| send_or_notify(app, command)))
+        }
         Message::SeekMoved(position) => {
             app.player.seek_target = Some(position as u64);
             Task::none()

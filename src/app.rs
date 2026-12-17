@@ -3,24 +3,29 @@
 use std::collections::HashSet;
 use std::time::Duration;
 
-use iced::widget::{button, column, container, image, row, rule, stack, text};
-use iced::{Center, Fill, Subscription, Task, window};
+use iced::widget::{column, container, image, row, space, stack, text};
+use iced::{Center, Event, Fill, Size, Subscription, Task, Theme, event, window};
 
 use crate::browser;
 use crate::features::likes::{self, Likes};
 use crate::features::{
-    artist, auth, home, library, pins, player, playlist, search, sidebar, track_menu,
+    artist, auth, home, library, pins, player, playlist, profile, search, sidebar, track_menu,
 };
 use crate::spotify::models::{Entry, Kind, Track};
 use crate::spotify::{self, Client};
-use crate::storage::settings::{self, Settings};
+use crate::storage::settings::{self, Settings, ThemeMode};
 use crate::ui::covers::{self, Covers};
-use crate::ui::widgets::{TrackContext, icon_button};
+use crate::ui::icons::Icon;
+use crate::ui::track_row;
+use crate::ui::widgets::icon_button;
 use crate::ui::{Element, theme};
 
 const NOTICE_TIME: Duration = Duration::from_secs(6);
 /// Если Soloist завис, окно всё равно должно закрыться.
 const CLOSE_TIMEOUT: Duration = Duration::from_secs(5);
+/// Сколько страниц помнит кнопка «назад».
+const MAX_HISTORY: usize = 30;
+pub const WINDOW_SIZE: Size = Size::new(1100.0, 720.0);
 
 #[derive(Clone, PartialEq)]
 pub enum Route {
@@ -41,6 +46,13 @@ impl Route {
     }
 }
 
+/// Открытое меню. Одновременно бывает только одно.
+#[derive(Clone)]
+pub enum Menu {
+    Track(track_menu::State),
+    Profile,
+}
+
 #[derive(Clone)]
 pub enum Message {
     Open(Route),
@@ -53,6 +65,10 @@ pub enum Message {
     Artist(artist::Message),
     Player(player::Message),
     Menu(track_menu::Message),
+    OpenMenu(Menu),
+    CloseMenu,
+    SetTheme(ThemeMode),
+    WindowResized(Size),
     TogglePin(Entry),
     SetLiked(Track, bool),
     Likes(likes::Message),
@@ -81,10 +97,12 @@ pub struct App {
     pub tracks: Option<playlist::State>,
     pub artist: Option<artist::State>,
     pub player: player::State,
-    pub menu: Option<Track>,
+    pub menu: Option<Menu>,
     pub pins: Vec<Entry>,
     pub likes: Likes,
     covers: Covers,
+    theme: Theme,
+    window_size: Size,
     notice: Option<Notice>,
     last_id: u64,
     pub is_closing: bool,
@@ -94,6 +112,8 @@ impl App {
     pub fn new() -> (Self, Task<Message>) {
         let settings = settings::load();
         let app = App {
+            theme: theme::build(settings.theme),
+            window_size: WINDOW_SIZE,
             auth: auth::State::new(&settings),
             settings,
             client: None,
@@ -136,14 +156,31 @@ impl App {
             Message::Artist(message) => artist::update(self, message),
             Message::Player(message) => player::update(self, message),
             Message::Menu(message) => track_menu::update(self, message),
+            Message::OpenMenu(menu) => {
+                self.menu = Some(menu);
+                Task::none()
+            }
+            Message::CloseMenu => {
+                self.menu = None;
+                Task::none()
+            }
+            Message::SetTheme(mode) => self.set_theme(mode),
+            Message::WindowResized(size) => {
+                self.window_size = size;
+                Task::none()
+            }
             Message::TogglePin(entry) => pins::toggle(self, entry),
-            Message::SetLiked(track, is_liked) => likes::set(self, track, is_liked),
+            Message::SetLiked(track, is_liked) => {
+                self.menu = None;
+                likes::set(self, track, is_liked)
+            }
             Message::Likes(message) => likes::update(self, message),
             Message::CoverLoaded(key, result) => {
                 self.covers.loaded(key, result);
                 Task::none()
             }
             Message::OpenUrl(url) => {
+                self.menu = None;
                 Task::perform(async move { browser::open(&url).await }, Message::UrlOpened)
             }
             Message::UrlOpened(Ok(())) => Task::none(),
@@ -162,16 +199,34 @@ impl App {
     pub fn subscription(&self) -> Subscription<Message> {
         Subscription::batch([
             window::close_requests().map(|_| Message::CloseRequested),
+            event::listen_with(window_resized),
             player::subscription(&self.player),
         ])
     }
 
+    pub fn theme(&self) -> Theme {
+        self.theme.clone()
+    }
+
+    fn set_theme(&mut self, mode: ThemeMode) -> Task<Message> {
+        self.settings.theme = mode;
+        self.theme = theme::build(mode);
+        match settings::save(&self.settings) {
+            Ok(()) => Task::none(),
+            Err(error) => self.notify(error.to_string()),
+        }
+    }
+
     fn open(&mut self, route: Route) -> Task<Message> {
+        self.menu = None;
         if self.route == route {
             return Task::none();
         }
         let previous = std::mem::replace(&mut self.route, route);
         self.history.push(previous);
+        if self.history.len() > MAX_HISTORY {
+            self.history.remove(0);
+        }
         self.load_route()
     }
 
@@ -249,6 +304,7 @@ impl App {
             return wanted;
         }
         self.player.wanted_covers(&mut wanted);
+        wanted.extend(profile::wanted_cover(self));
         match &self.route {
             Route::Home => home::wanted_covers(self, &mut wanted),
             Route::Search => self.search.wanted_covers(&mut wanted),
@@ -271,15 +327,24 @@ impl App {
         &self.covers
     }
 
-    pub fn track_context(&self) -> TrackContext<'_> {
-        TrackContext {
+    pub fn track_context(&self) -> track_row::Context<'_> {
+        track_row::Context {
             covers: &self.covers,
             likes: &self.likes,
-            playing_uri: self.player.playing_uri(),
+            current_uri: self.player.current_uri(),
+            is_playing: self.player.is_playing(),
         }
     }
 
     pub fn view(&self) -> Element<'_> {
+        container(self.content())
+            .width(Fill)
+            .height(Fill)
+            .style(theme::background)
+            .into()
+    }
+
+    fn content(&self) -> Element<'_> {
         if self.client.is_none() {
             return column![auth::view(self), self.notice_view()].into();
         }
@@ -294,19 +359,26 @@ impl App {
         let window = column![
             row![sidebar::view(self), content].height(Fill),
             self.notice_view(),
-            rule::horizontal(1),
+            container(space())
+                .width(Fill)
+                .height(1)
+                .style(theme::divider),
             player::view(self),
         ];
         // Окно всегда внутри stack: иначе при открытии меню списки теряют прокрутку.
-        let menu = self.menu.as_ref().map(|t| track_menu::view(self, t));
+        let menu = self.menu.as_ref().map(|menu| match menu {
+            Menu::Track(menu) => track_menu::view(self, menu, self.window_size),
+            Menu::Profile => profile::menu(self.window_size),
+        });
         stack![window].extend(menu).into()
     }
 
     fn top_bar(&self) -> Element<'_> {
         let back = (!self.history.is_empty()).then_some(Message::Back);
         row![
-            icon_button("←", back),
+            profile::slot(icon_button(Icon::Back, back)),
             container(search::input(&self.search)).center_x(Fill),
+            profile::avatar(self),
         ]
         .align_y(Center)
         .padding([10, 16])
@@ -317,15 +389,25 @@ impl App {
         let Some(notice) = &self.notice else {
             return empty();
         };
-        let close = button(text("×"))
-            .padding([0, 8])
-            .style(theme::flat(false))
-            .on_press(Message::NoticeExpired(notice.id));
-        container(row![text(&notice.text).size(14).width(Fill), close].align_y(Center))
-            .padding([8, 16])
-            .width(Fill)
-            .style(theme::notice)
-            .into()
+        let close = icon_button(Icon::Close, Some(Message::NoticeExpired(notice.id)));
+        let content = row![text(&notice.text).size(14).width(Fill), close].align_y(Center);
+        container(
+            container(content)
+                .padding([4, 14])
+                .width(Fill)
+                .style(theme::surface),
+        )
+        .padding([6, 12])
+        .into()
+    }
+}
+
+fn window_resized(event: Event, _: event::Status, _: window::Id) -> Option<Message> {
+    match event {
+        Event::Window(window::Event::Opened { size, .. } | window::Event::Resized(size)) => {
+            Some(Message::WindowResized(size))
+        }
+        _ => None,
     }
 }
 

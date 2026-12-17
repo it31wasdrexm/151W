@@ -5,6 +5,7 @@ CLAUDE.md
 
 # Rust build output
 /target/
+/dist/
 
 # Editors and OS
 .vscode/

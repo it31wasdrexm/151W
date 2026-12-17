@@ -31,6 +31,15 @@ impl Entry {
     }
 }
 
+/// Хозяин аккаунта.
+#[derive(Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Profile {
+    pub id: String,
+    pub name: String,
+    pub avatar: Option<String>,
+}
+
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Track {
     pub uri: String,

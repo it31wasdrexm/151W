@@ -1,4 +1,4 @@
-//! Обложки: скачивание, кэш на диске и маленькие копии в памяти.
+//! Обложки: скачивание и готовые уменьшенные копии на диске.
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -7,20 +7,21 @@ use std::time::{Duration, SystemTime};
 
 use iced::Task;
 use iced::widget::image::Handle;
-use image::RgbaImage;
 use image::imageops::FilterType;
+use image::{ImageFormat, RgbaImage};
 use sha2::{Digest, Sha256};
 use tokio::sync::Semaphore;
 
 use crate::app::Message;
+use crate::http;
 use crate::storage::paths;
 
-/// Больше картинок держим, только если все они на экране.
-const MAX_IN_MEMORY: usize = 120;
-const MAX_DOWNLOADS: usize = 6;
+/// Помним только пути к файлам, сами картинки — в `cover_image`.
+const MAX_REMEMBERED: usize = 400;
+const EXTENSION: &str = "png";
+const MAX_DOWNLOADS: usize = 4;
 const MAX_FILE_BYTES: u64 = 4 * 1024 * 1024;
 const MAX_FILE_AGE: Duration = Duration::from_secs(30 * 24 * 60 * 60);
-const TIMEOUT: Duration = Duration::from_secs(20);
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Shape {
@@ -30,6 +31,8 @@ pub enum Shape {
     Card,
     /// Круг 140 px: артист.
     Avatar,
+    /// Круг 32 px: аватар пользователя.
+    Profile,
 }
 
 impl Shape {
@@ -37,14 +40,26 @@ impl Shape {
         match self {
             Shape::Row => 40,
             Shape::Card | Shape::Avatar => 140,
+            Shape::Profile => 32,
+        }
+    }
+
+    /// Часть имени файла в кэше.
+    fn name(self) -> &'static str {
+        match self {
+            Shape::Row => "row",
+            Shape::Card => "card",
+            Shape::Avatar => "avatar",
+            Shape::Profile => "profile",
         }
     }
 
     pub fn radius(self) -> f32 {
         match self {
             Shape::Row => 5.0,
-            Shape::Card => 10.0,
+            Shape::Card => 8.0,
             Shape::Avatar => 70.0,
+            Shape::Profile => 16.0,
         }
     }
 }
@@ -69,11 +84,10 @@ pub struct Covers {
 
 impl Covers {
     pub fn new() -> Self {
-        let http = reqwest::Client::builder().timeout(TIMEOUT).build();
         Covers {
             covers: HashMap::new(),
             downloads: Arc::new(Semaphore::new(MAX_DOWNLOADS)),
-            http: http
+            http: http::client()
                 .inspect_err(|error| eprintln!("обложки отключены: {error}"))
                 .ok(),
         }
@@ -107,7 +121,7 @@ impl Covers {
                 Message::CoverLoaded(key.clone(), result)
             }));
         }
-        if self.covers.len() > MAX_IN_MEMORY {
+        if self.covers.len() > MAX_REMEMBERED {
             self.covers
                 .retain(|key, cover| matches!(cover, Cover::Loading) || wanted.contains(key));
         }
@@ -126,32 +140,22 @@ impl Covers {
     }
 }
 
+/// Готовит обложку на диске. В память она попадёт, когда появится на экране.
 async fn load(
     http: reqwest::Client,
     downloads: Arc<Semaphore>,
     key: Key,
 ) -> Result<Handle, String> {
-    let _permit = downloads.acquire().await.map_err(|e| e.to_string())?;
-    let file = cache_dir()?.join(file_name(&key.url));
-    let bytes = match tokio::fs::read(&file).await {
-        Ok(bytes) => bytes,
-        Err(_) => {
-            let bytes = download(&http, &key.url).await?;
-            // Без кэша обложка всё равно покажется, просто скачается ещё раз.
-            if let Err(error) = save(&file, &bytes).await {
-                eprintln!("обложка не сохранилась: {error}");
-            }
-            bytes
-        }
-    };
-    let decoded = tokio::task::spawn_blocking(move || decode(&bytes, key.shape))
-        .await
-        .map_err(|error| error.to_string())?;
-    if decoded.is_err() {
-        // Испорченный файл не должен мешать скачать обложку заново.
-        let _ = tokio::fs::remove_file(&file).await;
+    let file = cache_dir()?.join(file_name(&key));
+    // Чтение заранее: тогда при рисовании окно не ждёт диск.
+    if tokio::fs::read(&file).await.is_ok() {
+        return Ok(Handle::from_path(file));
     }
-    decoded
+    let _permit = downloads.acquire().await.map_err(|e| e.to_string())?;
+    let bytes = download(&http, &key.url).await?;
+    tokio::task::spawn_blocking(move || prepare(&bytes, key.shape, &file))
+        .await
+        .map_err(|error| error.to_string())?
 }
 
 async fn download(http: &reqwest::Client, url: &str) -> Result<Vec<u8>, String> {
@@ -168,21 +172,34 @@ async fn download(http: &reqwest::Client, url: &str) -> Result<Vec<u8>, String> 
         .map_err(|error| error.without_url().to_string())
 }
 
-async fn save(file: &Path, bytes: &[u8]) -> std::io::Result<()> {
-    if let Some(dir) = file.parent() {
-        tokio::fs::create_dir_all(dir).await?;
-    }
-    tokio::fs::write(file, bytes).await
-}
-
-fn decode(bytes: &[u8], shape: Shape) -> Result<Handle, String> {
+/// Уменьшает, скругляет и сохраняет обложку.
+fn prepare(bytes: &[u8], shape: Shape, file: &Path) -> Result<Handle, String> {
     let picture = image::load_from_memory(bytes).map_err(|error| error.to_string())?;
     let size = shape.size();
     let mut picture = picture
         .resize_to_fill(size, size, FilterType::Triangle)
         .into_rgba8();
     round_corners(&mut picture, shape.radius());
-    Ok(Handle::from_rgba(size, size, picture.into_raw()))
+    match save(&picture, file) {
+        Ok(()) => Ok(Handle::from_path(file)),
+        Err(error) => {
+            // Без кэша обложка всё равно покажется, просто скачается ещё раз.
+            eprintln!("обложка не сохранилась: {error}");
+            Ok(Handle::from_rgba(size, size, picture.into_raw()))
+        }
+    }
+}
+
+/// Сначала пишем рядом и переименовываем, чтобы не оставить половину картинки.
+fn save(picture: &RgbaImage, file: &Path) -> Result<(), String> {
+    if let Some(dir) = file.parent() {
+        std::fs::create_dir_all(dir).map_err(|error| error.to_string())?;
+    }
+    let temporary = file.with_extension("tmp");
+    picture
+        .save_with_format(&temporary, ImageFormat::Png)
+        .map_err(|error| error.to_string())?;
+    std::fs::rename(&temporary, file).map_err(|error| error.to_string())
 }
 
 /// Скругляем сами, один раз при загрузке: рисовать готовую картинку дешевле.
@@ -210,14 +227,15 @@ fn cache_dir() -> Result<PathBuf, String> {
         .map_err(|error| error.to_string())
 }
 
-fn file_name(url: &str) -> String {
-    Sha256::digest(url)
+fn file_name(key: &Key) -> String {
+    let hash: String = Sha256::digest(&key.url)
         .iter()
         .map(|byte| format!("{byte:02x}"))
-        .collect()
+        .collect();
+    format!("{hash}-{}.{EXTENSION}", key.shape.name())
 }
 
-/// Убирает обложки старше месяца, чтобы папка не росла бесконечно.
+/// Убирает обложки старше месяца, чтобы папка не росла бесконечно, и недописанные файлы.
 pub fn remove_old_files() -> Result<(), String> {
     let dir = cache_dir()?;
     if !dir.exists() {
@@ -231,8 +249,12 @@ pub fn remove_old_files() -> Result<(), String> {
                 .duration_since(time)
                 .is_ok_and(|age| age > MAX_FILE_AGE)
         });
-        if is_old {
-            std::fs::remove_file(file.path()).map_err(|error| error.to_string())?;
+        let path = file.path();
+        let is_cover = path
+            .extension()
+            .is_some_and(|extension| extension == EXTENSION);
+        if is_old || !is_cover {
+            std::fs::remove_file(path).map_err(|error| error.to_string())?;
         }
     }
     Ok(())

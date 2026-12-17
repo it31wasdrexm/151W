@@ -6,8 +6,8 @@ edition = "2024"
 
 [dependencies]
 # Только программный рендер (tiny-skia): без wgpu меньше памяти и не нужна видеокарта.
-iced = { version = "0.14", default-features = false, features = ["tiny-skia", "x11", "wayland", "tokio", "image-without-codecs", "crisp"] }
-tokio = { version = "1", features = ["fs", "io-util", "macros", "net", "process", "sync", "time"] }
+iced = { version = "0.14", default-features = false, features = ["tiny-skia", "x11", "wayland", "tokio", "image-without-codecs", "crisp", "advanced"] }
+tokio = { version = "1", features = ["fs", "io-util", "macros", "net", "process", "rt-multi-thread", "sync", "time"] }
 reqwest = { version = "0.13", default-features = false, features = ["form", "json", "native-tls", "query"] }
 tokio-tungstenite = "0.30"
 serde = { version = "1", features = ["derive"] }
@@ -19,7 +19,39 @@ base64 = "0.22"
 getrandom = "0.3"
 thiserror = "2"
 
+# Код — по размеру: он лежит в памяти, пока программа работает.
 [profile.release]
+opt-level = "s"
 lto = true
 codegen-units = 1
 strip = true
+
+# То, что рисует окно и обложки, — по скорости.
+[profile.release.package.tiny-skia]
+opt-level = 3
+[profile.release.package.tiny-skia-path]
+opt-level = 3
+[profile.release.package.iced_tiny_skia]
+opt-level = 3
+[profile.release.package.iced_graphics]
+opt-level = 3
+[profile.release.package.iced_core]
+opt-level = 3
+[profile.release.package.iced_widget]
+opt-level = 3
+[profile.release.package.iced_runtime]
+opt-level = 3
+[profile.release.package.cosmic-text]
+opt-level = 3
+[profile.release.package.swash]
+opt-level = 3
+[profile.release.package.zeno]
+opt-level = 3
+[profile.release.package.image]
+opt-level = 3
+[profile.release.package.zune-jpeg]
+opt-level = 3
+[profile.release.package.png]
+opt-level = 3
+[profile.release.package.softbuffer]
+opt-level = 3

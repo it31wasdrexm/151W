@@ -1,45 +1,58 @@
-//! Маленькие общие виджеты: строка текста, обложка, карточка, строка трека.
+//! Маленькие общие виджеты: строка текста, обложка, карточка, кнопки.
 
-use iced::widget::{button, column, container, image, mouse_area, row, text};
-use iced::{Center, Color, Fill};
+use iced::widget::{button, column, container, mouse_area, row, scrollable, text};
+use iced::{Center, Fill};
 
+use super::cover_image::cover_image;
 use super::covers::{Covers, Shape};
-use super::{Element, theme};
+use super::icons::{self, Icon};
+use super::theme::{self, Tone};
+use super::{Element, icons::toned};
 use crate::app::{Message, Route};
-use crate::features::likes::Likes;
-use crate::features::track_menu;
-use crate::spotify::models::{Entry, Kind, Track};
+use crate::spotify::models::{Entry, Kind};
 
-pub const TRACK_ROW_HEIGHT: f32 = 52.0;
-const CARD_PADDING: f32 = 8.0;
+const CARD_PADDING: f32 = 10.0;
+const TILE_WIDTH: f32 = 236.0;
+const ICON_PX: u32 = 18;
 
 /// Одна строка текста. Длинный текст обрезается, а не переносится.
-pub fn line<'a>(content: impl text::IntoFragment<'a>, size: u32, color: Color) -> Element<'a> {
+pub fn line<'a>(content: impl text::IntoFragment<'a>, size: u32, tone: Tone) -> Element<'a> {
     let content = text(content)
         .size(size)
-        .color(color)
+        .style(theme::text(tone))
         .wrapping(text::Wrapping::None);
     container(content).width(Fill).clip(true).into()
 }
 
 pub fn title<'a>(content: impl text::IntoFragment<'a>) -> Element<'a> {
-    line(content, 22, theme::TEXT)
+    line(content, 22, Tone::Text)
 }
 
 pub fn hint<'a>(content: impl text::IntoFragment<'a>) -> Element<'a> {
-    text(content).size(14).color(theme::MUTED).into()
+    text(content)
+        .size(14)
+        .style(theme::text(Tone::Muted))
+        .into()
 }
 
 pub fn cover<'a>(covers: &Covers, url: Option<&str>, shape: Shape) -> Element<'a> {
     let size = shape.size() as f32;
     match url.and_then(|url| covers.get(url, shape)) {
-        Some(handle) => image(handle.clone()).width(size).height(size).into(),
+        Some(handle) => cover_image(handle.clone(), size),
         None => container("")
             .width(size)
             .height(size)
             .style(theme::placeholder(shape.radius()))
             .into(),
     }
+}
+
+/// Сердечко на цветном фоне: вместо обложки у «Лайкнутых треков».
+pub fn likes_cover<'a>(size: f32, radius: f32) -> Element<'a> {
+    container(toned(Icon::Heart, (size * 0.5) as u32, Tone::White))
+        .center(size)
+        .style(theme::likes_cover(radius))
+        .into()
 }
 
 pub fn entry_shape(entry: &Entry) -> Shape {
@@ -54,10 +67,13 @@ pub fn card<'a>(covers: &Covers, entry: &'a Entry) -> Element<'a> {
     let shape = entry_shape(entry);
     let content = column![
         cover(covers, entry.cover.as_deref(), shape),
-        line(entry.name.as_str(), 14, theme::TEXT),
-        line(entry.subtitle.as_str(), 12, theme::MUTED),
+        column![
+            line(entry.name.as_str(), 14, Tone::Text),
+            line(entry.subtitle.as_str(), 12, Tone::Muted),
+        ]
+        .spacing(3),
     ]
-    .spacing(5);
+    .spacing(9);
     let card = button(content)
         .width(shape.size() as f32 + CARD_PADDING * 2.0)
         .padding(CARD_PADDING)
@@ -70,88 +86,51 @@ pub fn card<'a>(covers: &Covers, entry: &'a Entry) -> Element<'a> {
 
 pub fn cards<'a>(covers: &Covers, entries: &'a [Entry]) -> Element<'a> {
     row(entries.iter().map(|entry| card(covers, entry)))
-        .spacing(6)
         .wrap()
         .into()
 }
 
-/// Что нужно знать строке трека о приложении.
-#[derive(Clone, Copy)]
-pub struct TrackContext<'a> {
-    pub covers: &'a Covers,
-    pub likes: &'a Likes,
-    pub playing_uri: Option<&'a str>,
+/// Плитка быстрого доступа: картинка слева, название справа.
+pub fn tile<'a>(picture: Element<'a>, name: &'a str, route: Route) -> button::Button<'a, Message> {
+    let content = row![picture, line(name, 14, Tone::Text)]
+        .spacing(12)
+        .align_y(Center);
+    button(content)
+        .width(TILE_WIDTH)
+        .padding(8)
+        .style(theme::tile)
+        .on_press(Message::Open(route))
 }
 
-pub fn track_row<'a>(
-    context: TrackContext<'a>,
-    track: &'a Track,
-    on_play: impl Fn() -> Message + 'a,
-) -> Element<'a> {
-    let is_playing = context.playing_uri == Some(track.uri.as_str());
-    let name_color = if is_playing {
-        theme::ACCENT
-    } else {
-        theme::TEXT
-    };
-    let names = column![
-        line(track.name.as_str(), 14, name_color),
-        line(track.artists.as_str(), 12, theme::MUTED),
-    ];
-    let main = button(
-        row![
-            cover(context.covers, track.cover.as_deref(), Shape::Row),
-            names
-        ]
-        .spacing(10)
-        .align_y(Center),
-    )
-    .width(Fill)
-    .padding(4)
-    .style(theme::flat(false))
-    .on_press_with(on_play);
-
-    let open_menu = || Message::Menu(track_menu::Message::Open(track.clone()));
-    let content = row![
-        main,
-        like_button(context.likes, track),
-        text(clock(track.duration_ms)).size(13).color(theme::MUTED),
-        icon_button("•••", Some(open_menu())),
-    ]
-    .spacing(8)
-    .height(TRACK_ROW_HEIGHT)
-    .align_y(Center);
-    mouse_area(content).on_right_press(open_menu()).into()
-}
-
-fn like_button<'a>(likes: &Likes, track: &Track) -> Element<'a> {
-    let is_liked = likes.is_liked(&track.uri);
-    let (icon, color) = if is_liked {
-        ("♥", theme::ACCENT)
-    } else {
-        ("♡", theme::MUTED)
-    };
-    let on_press = track
-        .is_catalog_track()
-        .then(|| Message::SetLiked(track.clone(), !is_liked));
-    button(text(icon).size(17).color(color))
-        .padding([2, 6])
-        .style(theme::flat(false))
-        .on_press_maybe(on_press)
+/// Прокрутка страницы целиком.
+pub fn page<'a>(content: impl Into<Element<'a>>) -> Element<'a> {
+    scrollable(content)
+        .direction(theme::scrollbar(None))
+        .style(theme::scroll)
+        .width(Fill)
+        .height(Fill)
         .into()
 }
 
-pub fn icon_button<'a>(icon: &'a str, on_press: Option<Message>) -> Element<'a> {
-    button(text(icon).size(14))
-        .padding([4, 8])
-        .style(theme::flat(false))
+/// Место под плавающей полосой прокрутки и вокруг содержимого страницы.
+pub const PAGE_PADDING: u16 = 20;
+
+pub fn icon_button<'a>(icon: Icon, on_press: Option<Message>) -> Element<'a> {
+    toggle_button(icon, false, on_press)
+}
+
+/// Кнопка-значок, которая светится, когда включена.
+pub fn toggle_button<'a>(icon: Icon, is_active: bool, on_press: Option<Message>) -> Element<'a> {
+    button(icons::icon(icon, ICON_PX))
+        .padding(7)
+        .style(theme::icon(is_active))
         .on_press_maybe(on_press)
         .into()
 }
 
 pub fn accent_button<'a>(label: &'a str, on_press: Option<Message>) -> Element<'a> {
     button(text(label).size(14))
-        .padding([8, 16])
+        .padding([9, 20])
         .style(theme::accent)
         .on_press_maybe(on_press)
         .into()
@@ -159,9 +138,17 @@ pub fn accent_button<'a>(label: &'a str, on_press: Option<Message>) -> Element<'
 
 pub fn flat_button<'a>(label: &'a str, on_press: Option<Message>) -> Element<'a> {
     button(text(label).size(14))
-        .padding([8, 12])
-        .style(theme::flat(true))
+        .padding([9, 14])
+        .style(theme::tile)
         .on_press_maybe(on_press)
+        .into()
+}
+
+pub fn chip<'a>(label: &'a str, is_active: bool, on_press: Message) -> Element<'a> {
+    button(text(label).size(14))
+        .padding([7, 15])
+        .style(theme::chip(is_active))
+        .on_press(on_press)
         .into()
 }
 

@@ -12,6 +12,9 @@ pub enum Command {
     Previous,
     Seek { position_ms: u64 },
     SetVolume(u8),
+    SetShuffle(bool),
+    SetRepeatContext(bool),
+    SetRepeatTrack(bool),
     AddToQueue { uri: String },
     Activate,
 }
@@ -27,6 +30,15 @@ impl Command {
                 json!({ "command": "seek", "position_ms": position_ms })
             }
             Command::SetVolume(volume) => json!({ "command": "set_volume", "volume": volume }),
+            Command::SetShuffle(enabled) => {
+                json!({ "command": "set_shuffle", "enabled": enabled })
+            }
+            Command::SetRepeatContext(enabled) => {
+                json!({ "command": "set_repeat_context", "enabled": enabled })
+            }
+            Command::SetRepeatTrack(enabled) => {
+                json!({ "command": "set_repeat_track", "enabled": enabled })
+            }
             Command::AddToQueue { uri } => json!({ "command": "add_to_queue", "uri": uri }),
             Command::Activate => json!({ "command": "activate" }),
         };
@@ -46,6 +58,10 @@ pub enum ServerMessage {
         item: Option<Entity>,
         position: Option<Position>,
         volume: Option<u8>,
+        options: Option<Options>,
+    },
+    OptionsChanged {
+        options: Options,
     },
     TrackChanged {
         item: Option<Entity>,
@@ -75,6 +91,54 @@ pub enum Status {
     Buffering,
     #[serde(other)]
     Idle,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Repeat {
+    /// Весь плейлист, альбом или список.
+    Context,
+    /// Один трек.
+    Track,
+    #[default]
+    #[serde(other)]
+    Off,
+}
+
+impl Repeat {
+    /// Что будет после нажатия кнопки повтора.
+    pub fn next(self) -> Self {
+        match self {
+            Repeat::Off => Repeat::Context,
+            Repeat::Context => Repeat::Track,
+            Repeat::Track => Repeat::Off,
+        }
+    }
+
+    /// Режим задаётся двумя командами: сначала выключаем лишнее, потом включаем нужное.
+    pub fn commands(self) -> [Command; 2] {
+        match self {
+            Repeat::Off => [
+                Command::SetRepeatTrack(false),
+                Command::SetRepeatContext(false),
+            ],
+            Repeat::Context => [
+                Command::SetRepeatTrack(false),
+                Command::SetRepeatContext(true),
+            ],
+            Repeat::Track => [
+                Command::SetRepeatContext(false),
+                Command::SetRepeatTrack(true),
+            ],
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct Options {
+    pub shuffle: bool,
+    pub repeat: Repeat,
 }
 
 /// Отметка времени: где был трек в момент `timestamp_ms` и с какой скоростью шёл.
@@ -197,6 +261,18 @@ mod tests {
         assert_eq!(item.creators(), "Me");
         assert_eq!(item.small_cover(), Some("https://small"));
         assert_eq!(item.duration_ms(), 210_000);
+        Ok(())
+    }
+
+    #[test]
+    fn reads_shuffle_and_repeat() -> Result<(), serde_json::Error> {
+        let json = r#"{"type":"options_changed",
+            "options":{"shuffle":true,"repeat":"context","playback_speed":1.0,"modes":{}}}"#;
+        let ServerMessage::OptionsChanged { options } = serde_json::from_str(json)? else {
+            panic!("не тот вид сообщения");
+        };
+        assert!(options.shuffle);
+        assert_eq!(options.repeat, Repeat::Context);
         Ok(())
     }
 

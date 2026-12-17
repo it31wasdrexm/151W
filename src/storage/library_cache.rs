@@ -5,15 +5,14 @@ use std::io::ErrorKind;
 use serde::{Deserialize, Serialize};
 
 use super::{Error, files, paths};
-use crate::spotify::models::{Entry, Track};
+use crate::spotify::models::{Entry, Profile};
 
 #[derive(Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Snapshot {
-    pub user_id: String,
+    pub user: Profile,
     pub artists: Vec<Entry>,
     pub playlists: Vec<Entry>,
-    pub liked: Vec<Track>,
 }
 
 const FILE: &str = "library.json";

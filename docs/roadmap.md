@@ -1,24 +1,20 @@
 # Roadmap
 
-## v0.1: first release
-- [x] Spotify and SoundCloud websites in one window
-- [x] Linux on Electron (castLabs): Spotify plays with Widevine
-- [x] One service open at a time, the other one is closed
-- [x] Home screen with big cards and number keys
-- [x] Same interface on Windows and Linux
-- [x] `.deb` and Windows installer, install / update with one command
-- [ ] Test the Windows build on a real Windows machine
+## v0.2: native rewrite
+- [x] Native app in Rust and iced instead of websites in a window
+- [x] Login, library, search, artist and playlist pages
+- [x] Playback through Soloist
+- [x] Likes, queue, editing playlists, pins
+- [x] Shuffle and repeat, artist tracks
+- [x] New design with dark and light themes
+- [x] Works on Linux with a real account
+- [ ] Test on a real Windows machine
+- [ ] Finish the [memory measurements](memory.md)
 
-## v0.2: memory
-- [ ] Fill in [memory measurements](memory.md) for both systems
-- [ ] Lower memory on Windows (WebView2 memory level, suspend)
-- [ ] Find more savings on Linux
+## Next
+- [ ] SoundCloud
 
-## v0.3: comfort
+## Ideas
 - [ ] Media keys and tray icon
-- [ ] Remember the last page of each service
-- [ ] Auto-update check inside the app
-
-## Later
-- [ ] macOS
-- [ ] AppImage / Flatpak for non-Debian distributions
+- [ ] English interface
+- [ ] Windows installer

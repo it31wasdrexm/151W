@@ -1,55 +1,31 @@
 # Building
 
-## Linux
+You need [Rust](https://rustup.rs) 1.89 or newer.
 
-Needs Node.js 22+ and npm.
-
-```bash
-cd linux
-npm install
-```
-
-One time, allow the Chromium sandbox (needed only for `npm start`, the `.deb` does it itself):
+**Linux** (Debian / Ubuntu) also needs:
 
 ```bash
-sudo chown root:root node_modules/electron/dist/chrome-sandbox
-sudo chmod 4755 node_modules/electron/dist/chrome-sandbox
+sudo apt install build-essential pkg-config libssl-dev
 ```
+
+**Windows** also needs Microsoft C++ Build Tools.
 
 | Command | What it does |
 |---|---|
-| `npm start` | run the app |
-| `npm run check` | syntax check of all JavaScript |
-| `npm run dist` | build `dist/151W-<version>-linux-amd64.deb` |
-| `sudo apt install ./dist/151W-*.deb` | install your build |
+| `cargo run` | run the debug version |
+| `cargo test` | run the tests |
+| `cargo fmt` | format the code |
+| `cargo clippy --all-targets` | lint, must have no warnings |
+| `cargo build --release` | build `target/release/w151` (`w151.exe` on Windows) |
 
-On first start Electron downloads Widevine into `~/.config/151W`.
+**Less than 16 GB of RAM?** Add `-j 2` to the cargo commands and do not run two builds at once,
+otherwise the system may run out of memory.
 
-**CPU without AVX2** (for example Intel 3rd gen): Electron's installer may crash with
-"Illegal instruction" while unpacking. The archive is already downloaded, so unpack it by hand:
+To check the Windows code on Linux:
 
 ```bash
-unzip -q ~/.cache/electron/*/electron-v*-linux-x64.zip -d node_modules/electron/dist
-printf electron > node_modules/electron/path.txt
-mv node_modules/electron/dist/electron.d.ts node_modules/electron/
+rustup target add x86_64-pc-windows-msvc
+cargo clippy --target x86_64-pc-windows-msvc
 ```
 
-## Windows
-
-Needs [Rust](https://rustup.rs), Microsoft C++ Build Tools and the Tauri CLI
-(`cargo install tauri-cli --version "^2"`). WebView2 is already part of Windows 10/11.
-
-| Command (in `windows/src-tauri`) | What it does |
-|---|---|
-| `cargo tauri dev` | run the app |
-| `cargo clippy` | lint |
-| `cargo tauri build` | build `target/release/bundle/nsis/151W_<version>_x64-setup.exe` |
-
-The Windows code can be checked on Linux too (`cargo clippy`), but not built into an installer.
-
-## Memory
-
-- Linux: `linux/scripts/measure-memory.sh` (running app) and `linux/scripts/compare-memory.sh`.
-- Windows: `windows/scripts/measure-memory.ps1`.
-
-Results go to [memory.md](memory.md).
+This does not build an `.exe`: build that on Windows.

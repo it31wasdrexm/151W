@@ -10,9 +10,9 @@ use serde::de::DeserializeOwned;
 use serde_json::Value;
 
 use super::{Error, auth, endpoints};
+use crate::http;
 use crate::storage::secrets::{self, Secret};
 
-const REQUEST_TIMEOUT: Duration = Duration::from_secs(20);
 const MAX_ATTEMPTS: u32 = 4;
 /// Обновляем токен чуть раньше срока, чтобы он не протух в пути.
 const EXPIRY_MARGIN: Duration = Duration::from_secs(60);
@@ -54,7 +54,7 @@ impl Access {
 impl Client {
     /// Вход через браузер. Токен сразу сохраняется в системное хранилище.
     pub async fn log_in(client_id: String) -> Result<(Self, Option<crate::storage::Error>), Error> {
-        let http = http_client()?;
+        let http = http::client()?;
         let tokens = auth::log_in(&http, &client_id).await?;
         let refresh_token = tokens
             .refresh_token
@@ -69,7 +69,7 @@ impl Client {
 
     /// Вход по сохранённому токену. Сеть понадобится только при первом запросе.
     pub fn restore(client_id: String, refresh_token: String) -> Result<Self, Error> {
-        Ok(Self::new(http_client()?, client_id, None, refresh_token))
+        Ok(Self::new(http::client()?, client_id, None, refresh_token))
     }
 
     fn new(
@@ -195,12 +195,6 @@ impl Client {
             .unwrap_or_else(PoisonError::into_inner);
         *until = Instant::now().checked_add(wait).max(*until);
     }
-}
-
-fn http_client() -> Result<reqwest::Client, Error> {
-    Ok(reqwest::Client::builder()
-        .timeout(REQUEST_TIMEOUT)
-        .build()?)
 }
 
 fn retry_after(response: &Response) -> Duration {

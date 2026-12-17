@@ -3,11 +3,12 @@
 
 use serde::Deserialize;
 
-use super::models::{Entry, Kind, Page, Track};
+use super::models::{Entry, Kind, Page, Profile, Track};
 
 /// Карточке 140 px хватает картинки 300 px, строке 40 px — 64 px.
 const CARD_PX: u32 = 140;
 const ROW_PX: u32 = 40;
+const PROFILE_PX: u32 = 32;
 
 #[derive(Deserialize)]
 #[serde(bound(deserialize = "T: Deserialize<'de>"))]
@@ -37,8 +38,20 @@ impl<T> Paging<T> {
 }
 
 #[derive(Deserialize)]
-pub struct Profile {
-    pub id: String,
+pub struct ApiProfile {
+    id: String,
+    display_name: Option<String>,
+    images: Option<Vec<Image>>,
+}
+
+impl ApiProfile {
+    pub fn into_profile(self) -> Profile {
+        Profile {
+            name: self.display_name.unwrap_or_default(),
+            avatar: pick_image(self.images, PROFILE_PX),
+            id: self.id,
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -200,6 +213,11 @@ pub struct ApiTrack {
 }
 
 impl ApiTrack {
+    pub fn is_by(&self, artist_id: &str) -> bool {
+        let mut artists = self.artists.iter().flatten();
+        artists.any(|artist| artist.id.as_deref() == Some(artist_id))
+    }
+
     pub fn into_track(self) -> Option<Track> {
         Some(Track {
             uri: self.uri?,

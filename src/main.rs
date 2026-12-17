@@ -4,6 +4,8 @@
 mod app;
 mod browser;
 mod features;
+mod http;
+mod runtime;
 mod soloist;
 mod spotify;
 mod storage;
@@ -11,15 +13,21 @@ mod ui;
 
 use iced::{Size, window};
 
-use app::App;
+use app::{App, WINDOW_SIZE};
+use runtime::SmallRuntime;
 
 fn main() -> iced::Result {
     iced::application(App::new, App::update, App::view)
         .title("151W")
-        .theme(|_: &App| ui::theme::dark())
+        .theme(App::theme)
+        .style(|_, theme| ui::theme::window(theme))
+        .font(ui::FONT_BYTES)
+        .font(ui::icons::FONT_BYTES)
+        .default_font(ui::FONT)
+        .executor::<SmallRuntime>()
         .subscription(App::subscription)
         .window(window::Settings {
-            size: Size::new(1100.0, 720.0),
+            size: WINDOW_SIZE,
             min_size: Some(Size::new(820.0, 520.0)),
             icon: ui::window_icon(),
             // Закрываемся сами, чтобы успеть остановить Soloist.
