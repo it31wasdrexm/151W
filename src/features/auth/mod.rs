@@ -6,6 +6,7 @@ use iced::{Task, task};
 
 use super::{library, player};
 use crate::app::{App, Message as AppMessage};
+use crate::i18n::{format_tr, tr};
 use crate::spotify::{Client, Error};
 use crate::storage::secrets::{self, Secret};
 use crate::storage::settings::{self, Settings};
@@ -95,7 +96,10 @@ pub fn update(app: &mut App, message: Message) -> Task<AppMessage> {
                 Ok((client, save_error)) => {
                     let start = enter(app, client);
                     let notice = match save_error {
-                        Some(error) => app.notify(format!("Вход не сохранится: {error}")),
+                        Some(error) => app.notify(format_tr!(
+                            "Вход не сохранится: {error}",
+                            "The login will not be saved: {error}"
+                        )),
                         None => Task::none(),
                     };
                     Task::batch([start, notice])
@@ -136,7 +140,7 @@ fn enter(app: &mut App, client: Client) -> Task<AppMessage> {
 fn save(app: &mut App) -> Task<AppMessage> {
     let new = Settings {
         client_id: app.auth.client_id.trim().to_owned(),
-        theme: app.settings.theme,
+        ..app.settings.clone()
     };
     if let Err(error) = settings::save(&new) {
         return app.notify(error.to_string());
@@ -167,7 +171,7 @@ fn save(app: &mut App) -> Task<AppMessage> {
         } else {
             Task::none()
         };
-        Task::batch([start, app.notify("Сохранено")])
+        Task::batch([start, app.notify(tr("Сохранено", "Saved"))])
     };
     Task::batch([store_key, session])
 }
@@ -176,7 +180,10 @@ fn log_in(app: &mut App) -> Task<AppMessage> {
     let saved = save(app);
     let client_id = app.settings.client_id.clone();
     if client_id.is_empty() {
-        return Task::batch([saved, app.notify("Сначала впиши Client ID")]);
+        return Task::batch([
+            saved,
+            app.notify(tr("Сначала впиши Client ID", "Enter the Client ID first")),
+        ]);
     }
     let (login, handle) = Task::perform(Client::log_in(client_id), |result| {
         AppMessage::Auth(Message::LoggedIn(result))

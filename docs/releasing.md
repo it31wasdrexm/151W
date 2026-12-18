@@ -12,7 +12,7 @@ Releases are made by hand. Nothing is built automatically.
    ```
    The `.deb`, the `.tar.gz`, the Windows setup and the checksums appear in `dist/`.
 5. Install both and check them: login, sound, close button, tray.
-6. Create a release with the tag `v0.3.0` on the
+6. Create a release with the tag `v0.4.0` on the
    [Releases](https://github.com/it31wasdrexm/151W/releases) page and attach the files.
 
 A Linux build runs only on systems with the same or a newer glibc than the one it was built on,

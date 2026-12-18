@@ -5,13 +5,16 @@ use iced::{Center, Fill, Right};
 
 use super::{Connection, Message, State, position};
 use crate::app::{App, Message as AppMessage, Route};
+use crate::i18n::tr;
 use crate::soloist::Command;
 use crate::soloist::protocol::Repeat;
 use crate::ui::Element;
 use crate::ui::covers::Shape;
 use crate::ui::icons::{Icon, icon, toned};
 use crate::ui::theme::{self, Tone};
-use crate::ui::widgets::{clock, cover, flat_button, hint, icon_button, line, toggle_button};
+use crate::ui::widgets::{
+    artist_links, clock, cover, flat_button, hint, icon_button, line, toggle_button,
+};
 
 const HEIGHT: f32 = 84.0;
 const SIDE_WIDTH: f32 = 230.0;
@@ -35,7 +38,10 @@ pub fn view(app: &App) -> Element<'_> {
 
 fn problem(state: &State) -> iced::widget::Row<'_, AppMessage> {
     let action = match &state.connection {
-        Connection::NotSet => Some(("Настройки", AppMessage::Open(Route::Settings))),
+        Connection::NotSet => Some((
+            tr("Настройки", "Settings"),
+            AppMessage::Open(Route::Settings),
+        )),
         _ => None,
     };
     let mut content = row![container(hint(state.problem())).width(Fill)];
@@ -44,20 +50,25 @@ fn problem(state: &State) -> iced::widget::Row<'_, AppMessage> {
     }
     if matches!(state.connection, Connection::Stopped(_)) {
         let restart = AppMessage::Player(Message::Restart);
-        content = content.push(flat_button("Запустить снова", Some(restart)));
+        content = content.push(flat_button(
+            tr("Запустить снова", "Start again"),
+            Some(restart),
+        ));
     }
     content
 }
 
 fn now_playing(app: &App) -> Element<'_> {
     let Some(track) = &app.player.track else {
-        return container(hint("Выбери трек")).width(SIDE_WIDTH).into();
+        return container(hint(tr("Выбери трек", "Choose a track")))
+            .width(SIDE_WIDTH)
+            .into();
     };
     row![
         cover(app.covers(), track.cover.as_deref(), Shape::Row),
         column![
             line(track.name.as_str(), 14, Tone::Text),
-            line(track.artists.as_str(), 12, Tone::Muted),
+            artist_links(&track.artists, 12),
         ]
         .spacing(2),
     ]

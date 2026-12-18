@@ -11,26 +11,59 @@ mod library;
 mod playback;
 mod search;
 
+use std::fmt;
+
+use crate::i18n::{format_tr, tr};
+
 pub use client::Client;
 pub use playback::PlayRequest;
 pub use search::SearchPage;
 
 #[derive(Debug, Clone, thiserror::Error)]
 pub enum Error {
-    #[error("нет связи со Spotify: {0}")]
     Network(String),
-    #[error("вход устарел, войди ещё раз")]
     SessionExpired,
-    #[error("Spotify просит подождать {0} с")]
     RateLimited(u64),
-    #[error("вход не удался: {0}")]
     Auth(String),
-    #[error("Spotify ответил ошибкой {status}: {message}")]
     Api { status: u16, message: String },
-    #[error("не получилось разобрать ответ Spotify: {0}")]
     Decode(String),
-    #[error("устройство «{0}» не видно в Spotify, попробуй ещё раз через пару секунд")]
     DeviceNotFound(String),
+}
+
+impl fmt::Display for Error {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let text = match self {
+            Error::Network(error) => {
+                format_tr!(
+                    "нет связи со Spotify: {error}",
+                    "no connection to Spotify: {error}"
+                )
+            }
+            Error::SessionExpired => tr(
+                "вход устарел, войди ещё раз",
+                "the login has expired, log in again",
+            )
+            .to_owned(),
+            Error::RateLimited(seconds) => format_tr!(
+                "Spotify просит подождать {seconds} с",
+                "Spotify asks to wait {seconds} s"
+            ),
+            Error::Auth(error) => format_tr!("вход не удался: {error}", "login failed: {error}"),
+            Error::Api { status, message } => format_tr!(
+                "Spotify ответил ошибкой {status}: {message}",
+                "Spotify answered with error {status}: {message}"
+            ),
+            Error::Decode(error) => format_tr!(
+                "не получилось разобрать ответ Spotify: {error}",
+                "could not read the Spotify answer: {error}"
+            ),
+            Error::DeviceNotFound(device) => format_tr!(
+                "устройство «{device}» не видно в Spotify, попробуй ещё раз через пару секунд",
+                "Spotify does not see the device \"{device}\", try again in a few seconds"
+            ),
+        };
+        f.write_str(&text)
+    }
 }
 
 impl From<reqwest::Error> for Error {

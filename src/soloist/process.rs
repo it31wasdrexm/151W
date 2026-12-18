@@ -13,6 +13,7 @@ use tokio::sync::mpsc;
 
 use super::connection::{self, End};
 use super::{Config, Event, StopReason, hide_console};
+use crate::i18n::{format_tr, tr};
 use crate::storage::paths;
 
 const EXIT_EXPIRED: i32 = 10;
@@ -127,7 +128,10 @@ fn exit_reason(
         return StopReason::Expired;
     }
     let line = last_line.lock().unwrap_or_else(PoisonError::into_inner);
-    let code = code.map_or("сигнал".to_owned(), |code| format!("код {code}"));
+    let code = code.map_or_else(
+        || tr("сигнал", "signal").to_owned(),
+        |code| format_tr!("код {code}", "code {code}"),
+    );
     // Ключ не должен попасть на экран, даже если Soloist его напечатал.
     let line = line.replace(api_key, "***");
     StopReason::Crashed(format!("{code}. {line}").trim_end().to_owned())

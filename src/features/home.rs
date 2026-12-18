@@ -3,10 +3,13 @@
 use std::collections::HashSet;
 
 use iced::Fill;
-use iced::widget::{column, container, mouse_area, row, text};
+use iced::widget::{column, container, row, text};
 
-use super::playlist::Source;
-use crate::app::{App, Message, Route};
+use super::playlist::{self, Source};
+use super::{entry_menu, sidebar};
+use crate::app::{App, Route};
+use crate::i18n::tr;
+use crate::spotify::models::Entry;
 use crate::ui::covers::{Key, Shape};
 use crate::ui::theme::Tone;
 use crate::ui::widgets::{
@@ -19,49 +22,69 @@ const MAX_PINS: usize = 8;
 const MAX_ARTISTS: usize = 10;
 const MAX_PLAYLISTS: usize = 20;
 
-fn first<T>(items: &[T], count: usize) -> &[T] {
-    &items[..items.len().min(count)]
+fn pins(app: &App) -> &[Entry] {
+    &app.pins[..app.pins.len().min(MAX_PINS)]
+}
+
+/// Закреплённое уже есть в плитках сверху, в разделах ниже его не повторяем.
+fn sections(app: &App) -> [(&'static str, Vec<&Entry>); 2] {
+    let library = &app.library.data;
+    [
+        (
+            tr("Артисты", "Artists"),
+            sidebar::unpinned(app, &library.artists)
+                .take(MAX_ARTISTS)
+                .collect(),
+        ),
+        (
+            tr("Плейлисты", "Playlists"),
+            sidebar::unpinned(app, &library.playlists)
+                .take(MAX_PLAYLISTS)
+                .collect(),
+        ),
+    ]
 }
 
 pub fn view(app: &App) -> Element<'_> {
     let library = &app.library.data;
-    let mut content = column![quick_access(app)].spacing(14);
-    for (name, entries) in [
-        ("Артисты", first(&library.artists, MAX_ARTISTS)),
-        ("Плейлисты", first(&library.playlists, MAX_PLAYLISTS)),
-    ] {
+    let mut content = column![quick_access(app)].spacing(16);
+    for (name, entries) in sections(app) {
         if !entries.is_empty() {
             content = content.push(title(name)).push(cards(app.covers(), entries));
         }
     }
     if library.artists.is_empty() && library.playlists.is_empty() {
         content = content.push(hint(if app.library.is_loading() {
-            "Загружаю библиотеку…"
+            tr("Загружаю библиотеку…", "Loading your library…")
         } else {
-            "Здесь появятся твои артисты и плейлисты."
+            tr(
+                "Здесь появятся твои артисты и плейлисты.",
+                "Your artists and playlists will appear here.",
+            )
         }));
     } else {
-        let tip = text("Правый клик по карточке закрепляет её слева и наверху")
-            .size(12)
-            .style(style::text(Tone::Muted));
+        let tip = text(tr(
+            "Правый клик по карточке открывает меню: там можно закрепить её наверху",
+            "Right-click a card to open its menu: there you can pin it to the top",
+        ))
+        .size(12)
+        .style(style::text(Tone::Muted));
         content = content.push(tip);
     }
     page(container(content.width(Fill)).padding(PAGE_PADDING))
 }
 
-/// Плитки сверху: лайки и закреплённое.
+/// Плитки сверху: любимые треки и закреплённое.
 fn quick_access(app: &App) -> Element<'_> {
     let liked = tile(
         likes_cover(Shape::Row.size() as f32, Shape::Row.radius()),
-        "Лайкнутые треки",
+        playlist::liked_name(),
         Route::Tracks(Source::Liked),
     );
-    let pins = first(&app.pins, MAX_PINS).iter().map(|entry| {
+    let pins = pins(app).iter().map(|entry| {
         let picture = cover(app.covers(), entry.cover.as_deref(), Shape::Row);
         let tile = tile(picture, &entry.name, Route::for_entry(entry));
-        mouse_area(tile)
-            .on_right_press(Message::TogglePin(entry.clone()))
-            .into()
+        entry_menu::on_right_click(tile, entry)
     });
     row(std::iter::once(liked.into()).chain(pins))
         .spacing(10)
@@ -71,14 +94,12 @@ fn quick_access(app: &App) -> Element<'_> {
 }
 
 pub fn wanted_covers(app: &App, wanted: &mut HashSet<Key>) {
-    let library = &app.library.data;
-    let cards = first(&library.artists, MAX_ARTISTS)
-        .iter()
-        .chain(first(&library.playlists, MAX_PLAYLISTS))
+    let [(_, artists), (_, playlists)] = sections(app);
+    let cards = artists
+        .into_iter()
+        .chain(playlists)
         .map(|entry| (entry, entry_shape(entry)));
-    let pins = first(&app.pins, MAX_PINS)
-        .iter()
-        .map(|entry| (entry, Shape::Row));
+    let pins = pins(app).iter().map(|entry| (entry, Shape::Row));
     wanted.extend(cards.chain(pins).filter_map(|(entry, shape)| {
         Some(Key {
             url: entry.cover.clone()?,

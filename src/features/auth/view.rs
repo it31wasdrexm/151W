@@ -5,9 +5,10 @@ use iced::widget::{center, column, container, row, text, text_input};
 
 use super::Message;
 use crate::app::{App, Message as AppMessage};
+use crate::i18n::tr;
 use crate::soloist;
 use crate::spotify::auth::REDIRECT_URI;
-use crate::storage::settings::ThemeMode;
+use crate::storage::settings::{Language, ThemeMode};
 use crate::ui::theme::{self, Tone};
 use crate::ui::widgets::{PAGE_PADDING, accent_button, chip, flat_button, hint, page, title};
 use crate::ui::{Element, widgets};
@@ -18,16 +19,21 @@ const INPUT_RADIUS: f32 = 8.0;
 
 pub fn view(app: &App) -> Element<'_> {
     if app.auth.is_restoring {
-        return center(hint("Открываю сохранённый вход…")).into();
+        return center(hint(tr(
+            "Открываю сохранённый вход…",
+            "Restoring your login…",
+        )))
+        .into();
     }
     let heading = if app.client.is_some() {
-        "Настройки"
+        tr("Настройки", "Settings")
     } else {
-        "Добро пожаловать в 151W"
+        tr("Добро пожаловать в 151W", "Welcome to 151W")
     };
     let form = column![
         widgets::line(heading, 28, Tone::Text),
         appearance(app),
+        language(app),
         spotify_keys(app),
         soloist_keys(app),
         buttons(app),
@@ -54,10 +60,28 @@ fn appearance(app: &App) -> Element<'_> {
         )
     };
     section(column![
-        title("Тема"),
+        title(tr("Тема", "Theme")),
         row![
-            choice("Тёмная", ThemeMode::Dark),
-            choice("Светлая", ThemeMode::Light),
+            choice(tr("Тёмная", "Dark"), ThemeMode::Dark),
+            choice(tr("Светлая", "Light"), ThemeMode::Light),
+        ]
+        .spacing(8),
+    ])
+}
+
+fn language(app: &App) -> Element<'_> {
+    let choice = |label, language| {
+        chip(
+            label,
+            app.settings.language == language,
+            AppMessage::SetLanguage(language),
+        )
+    };
+    section(column![
+        title(tr("Язык", "Language")),
+        row![
+            choice("Русский", Language::Russian),
+            choice("English", Language::English),
         ]
         .spacing(8),
     ])
@@ -66,26 +90,33 @@ fn appearance(app: &App) -> Element<'_> {
 fn spotify_keys(app: &App) -> Element<'_> {
     section(column![
         title("Spotify"),
-        hint("Создай приложение в Spotify Dashboard и впиши его Client ID. Нужен Premium."),
+        hint(tr(
+            "Создай приложение в Spotify Dashboard и впиши его Client ID. Нужен Premium.",
+            "Create an app in the Spotify Dashboard and enter its Client ID. Premium is required."
+        )),
         row![hint("Redirect URI:"), redirect_uri()]
             .spacing(8)
             .align_y(iced::Center),
         field("Client ID", &app.auth.client_id, Message::ClientIdChanged),
-        link("Открыть Dashboard", DASHBOARD_URL),
+        link(tr("Открыть Dashboard", "Open Dashboard"), DASHBOARD_URL),
     ])
 }
 
 fn soloist_keys(app: &App) -> Element<'_> {
     let key_placeholder = if app.auth.soloist_key.is_some() {
-        "Ключ сохранён. Впиши новый, чтобы заменить"
+        tr(
+            "Ключ сохранён. Впиши новый, чтобы заменить",
+            "The key is saved. Enter a new one to replace it",
+        )
     } else {
         "Soloist API key"
     };
     section(column![
-        title("Плеер Soloist"),
-        hint(
-            "Плеер скачается сам с сайта Spotify, нужен только твой ключ. Пользуясь плеером, ты принимаешь условия Spotify."
-        ),
+        title(tr("Плеер Soloist", "Soloist player")),
+        hint(tr(
+            "Плеер скачается сам с сайта Spotify, нужен только твой ключ. Пользуясь плеером, ты принимаешь условия Spotify.",
+            "The player downloads itself from the Spotify website, only your key is needed. By using it you accept the Spotify terms."
+        )),
         field(
             key_placeholder,
             &app.auth.new_soloist_key,
@@ -93,8 +124,8 @@ fn soloist_keys(app: &App) -> Element<'_> {
         )
         .secure(true),
         row![
-            link("Получить ключ", soloist::KEY_URL),
-            link("Условия Spotify", soloist::TERMS_URL),
+            link(tr("Получить ключ", "Get a key"), soloist::KEY_URL),
+            link(tr("Условия Spotify", "Spotify terms"), soloist::TERMS_URL),
         ]
         .spacing(8),
     ])
@@ -104,21 +135,27 @@ fn buttons(app: &App) -> Element<'_> {
     let message = |message| Some(AppMessage::Auth(message));
     if app.client.is_some() {
         return row![
-            accent_button("Сохранить", message(Message::Save)),
-            flat_button("Выйти из аккаунта", message(Message::LogOut)),
+            accent_button(tr("Сохранить", "Save"), message(Message::Save)),
+            flat_button(tr("Выйти из аккаунта", "Log out"), message(Message::LogOut)),
         ]
         .spacing(8)
         .into();
     }
     if app.auth.login.is_some() {
         return column![
-            hint("Жду входа в браузере…"),
-            flat_button("Отменить", message(Message::CancelLogIn)),
+            hint(tr(
+                "Жду входа в браузере…",
+                "Waiting for login in the browser…"
+            )),
+            flat_button(tr("Отменить", "Cancel"), message(Message::CancelLogIn)),
         ]
         .spacing(8)
         .into();
     }
-    accent_button("Войти в Spotify", message(Message::LogIn))
+    accent_button(
+        tr("Войти в Spotify", "Log in to Spotify"),
+        message(Message::LogIn),
+    )
 }
 
 fn field<'a>(

@@ -9,11 +9,14 @@ use std::time::Duration;
 use iced::{Subscription, Task};
 
 use crate::app::{App, Message as AppMessage};
+use crate::i18n::{format_tr, tr};
 use crate::soloist::install::{self, Progress};
 use crate::soloist::protocol::{Entity, Options, Position, Status};
 use crate::soloist::{self, Command, Config, Event, Link, Request, ServerMessage, StopReason};
+use crate::spotify::models::{ArtistLink, Track};
 use crate::spotify::{Error, PlayRequest};
 use crate::ui::covers::{Key, Shape};
+use crate::ui::{Element, widgets};
 
 pub use view::view;
 
@@ -53,7 +56,7 @@ enum Connection {
 struct NowPlaying {
     uri: String,
     name: String,
-    artists: String,
+    artists: Vec<ArtistLink>,
     cover: Option<String>,
     duration_ms: u64,
 }
@@ -155,7 +158,10 @@ impl State {
         self.track = item
             .filter(|item| !item.uri.is_empty())
             .map(|item| NowPlaying {
-                name: item.name().unwrap_or("Без названия").to_owned(),
+                name: item
+                    .name()
+                    .unwrap_or(tr("Без названия", "Untitled"))
+                    .to_owned(),
                 artists: item.creators(),
                 cover: item.small_cover().map(str::to_owned),
                 duration_ms: item.duration_ms(),
@@ -355,7 +361,10 @@ fn soloist_event(app: &mut App, event: Event) -> Task<AppMessage> {
 
 fn play(app: &mut App, request: PlayRequest) -> Task<AppMessage> {
     if request == PlayRequest::Tracks(Vec::new()) {
-        return app.notify("Этот трек нельзя включить отсюда");
+        return app.notify(tr(
+            "Этот трек нельзя включить отсюда",
+            "This track cannot be played from here",
+        ));
     }
     let Some(client) = app.client.clone() else {
         return Task::none();
@@ -376,6 +385,22 @@ fn send_or_notify(app: &mut App, command: Command) -> Task<AppMessage> {
     }
 }
 
+/// Кнопка «играть» в шапке страницы. Если играет трек с этой страницы, она ставит паузу.
+pub fn page_button<'a>(
+    app: &App,
+    tracks: &[Track],
+    play: impl FnOnce() -> PlayRequest,
+) -> Element<'a> {
+    let current = app.player.current_uri();
+    let is_here = current.is_some_and(|uri| tracks.iter().any(|track| track.uri == uri));
+    let (is_playing, message) = if is_here {
+        (app.player.is_playing(), Some(Message::TogglePlay))
+    } else {
+        (false, (!tracks.is_empty()).then(|| Message::Play(play())))
+    };
+    widgets::play_button(is_playing, message.map(AppMessage::Player))
+}
+
 /// Ошибка — готовый текст для пользователя.
 pub fn send(app: &App, command: Command) -> Result<(), String> {
     let link = app
@@ -385,25 +410,29 @@ pub fn send(app: &App, command: Command) -> Result<(), String> {
         .filter(|_| matches!(app.player.connection, Connection::Ready))
         .ok_or_else(|| app.player.problem())?;
     link.try_send(Request::Send(command))
-        .map_err(|_| "Soloist не отвечает".to_owned())
+        .map_err(|_| tr("Soloist не отвечает", "Soloist does not answer").to_owned())
 }
 
 impl State {
     /// Почему музыка сейчас не играет и что с этим делать.
     fn problem(&self) -> String {
         match &self.connection {
-            Connection::NotSet => {
-                "Чтобы слушать музыку, добавь ключ Soloist в настройках".to_owned()
-            }
-            Connection::Installing(percent) => {
-                format!("Скачиваю плеер Soloist с сайта Spotify… {percent}%")
-            }
-            Connection::Starting => "Soloist запускается…".to_owned(),
-            Connection::NotPaired => format!(
+            Connection::NotSet => tr(
+                "Чтобы слушать музыку, добавь ключ Soloist в настройках",
+                "To listen to music, add a Soloist key in the settings",
+            )
+            .to_owned(),
+            Connection::Installing(percent) => format_tr!(
+                "Скачиваю плеер Soloist с сайта Spotify… {percent}%",
+                "Downloading the Soloist player from Spotify… {percent}%"
+            ),
+            Connection::Starting => tr("Soloist запускается…", "Soloist is starting…").to_owned(),
+            Connection::NotPaired => format_tr!(
                 "Открой приложение Spotify в этой же сети и выбери устройство «{}»",
+                "Open the Spotify app on the same network and choose the device \"{}\"",
                 soloist::device_name()
             ),
-            Connection::Ready => "Выбери трек".to_owned(),
+            Connection::Ready => tr("Выбери трек", "Choose a track").to_owned(),
             Connection::Stopped(reason) => reason.to_string(),
         }
     }

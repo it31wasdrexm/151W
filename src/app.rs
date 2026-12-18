@@ -9,13 +9,15 @@ use iced::{Center, Event, Fill, Size, Subscription, Task, Theme, event, window};
 use crate::browser;
 use crate::features::likes::{self, Likes};
 use crate::features::{
-    artist, auth, home, library, pins, player, playlist, profile, search, sidebar, track_menu,
+    artist, auth, entry_menu, home, library, pins, player, playlist, profile, search, sidebar,
+    track_menu,
 };
+use crate::i18n;
 use crate::instance::{self, Request};
 use crate::soloist::Command;
-use crate::spotify::models::{Entry, Kind, Track};
+use crate::spotify::models::{ArtistLink, Entry, Kind, Track};
 use crate::spotify::{self, Client};
-use crate::storage::settings::{self, Settings, ThemeMode};
+use crate::storage::settings::{self, Language, Settings, ThemeMode};
 use crate::tray;
 use crate::ui::covers::{self, Covers};
 use crate::ui::icons::Icon;
@@ -54,6 +56,7 @@ impl Route {
 #[derive(Clone)]
 pub enum Menu {
     Track(track_menu::State),
+    Entry(entry_menu::State),
     Profile,
 }
 
@@ -72,8 +75,10 @@ pub enum Message {
     OpenMenu(Menu),
     CloseMenu,
     SetTheme(ThemeMode),
+    SetLanguage(Language),
     WindowResized(Size),
     TogglePin(Entry),
+    OpenArtist(ArtistLink),
     SetLiked(Track, bool),
     Likes(likes::Message),
     CoverLoaded(covers::Key, Result<image::Handle, String>),
@@ -81,6 +86,8 @@ pub enum Message {
     UrlOpened(Result<(), browser::Error>),
     NoticeExpired(u64),
     WindowOpened,
+    /// Окна больше нет: его память можно вернуть системе.
+    WindowClosed,
     ShowWindow,
     /// Крестик: окно закрывается, музыка играет дальше.
     CloseWindow,
@@ -123,6 +130,8 @@ pub struct App {
 impl App {
     pub fn new() -> (Self, Task<Message>) {
         let settings = settings::load();
+        // До трея: его меню пишется на этом языке.
+        i18n::set(settings.language);
         let (tray, tray_events) = tray::start();
         let mut app = App {
             window: None,
@@ -171,6 +180,8 @@ impl App {
     }
 
     pub fn update(&mut self, message: Message) -> Task<Message> {
+        // Тик часов только двигает время, обложки на экране от него не меняются.
+        let is_tick = matches!(message, Message::Player(player::Message::Tick));
         let task = match message {
             Message::Open(route) => self.open(route),
             Message::Back => self.back(),
@@ -191,11 +202,13 @@ impl App {
                 Task::none()
             }
             Message::SetTheme(mode) => self.set_theme(mode),
+            Message::SetLanguage(language) => self.set_language(language),
             Message::WindowResized(size) => {
                 self.window_size = size;
                 Task::none()
             }
             Message::TogglePin(entry) => pins::toggle(self, entry),
+            Message::OpenArtist(link) => artist::open_link(self, link),
             Message::SetLiked(track, is_liked) => {
                 self.menu = None;
                 likes::set(self, track, is_liked)
@@ -216,13 +229,17 @@ impl App {
                 Task::none()
             }
             Message::WindowOpened => Task::none(),
+            Message::WindowClosed => {
+                crate::memory::give_back();
+                Task::none()
+            }
             Message::ShowWindow => self.show_window(),
             Message::CloseWindow => self.close_window(),
             Message::Tray(event) => self.tray_event(event),
             Message::Quit => self.quit(),
             Message::QuitTimedOut => iced::exit(),
         };
-        if self.window.is_none() {
+        if self.window.is_none() || is_tick {
             return task;
         }
         let wanted = self.wanted_covers();
@@ -232,7 +249,7 @@ impl App {
     pub fn subscription(&self) -> Subscription<Message> {
         Subscription::batch([
             window::close_requests().map(|_| Message::CloseWindow),
-            event::listen_with(window_resized),
+            event::listen_with(window_event),
             player::subscription(&self.player, self.window.is_some()),
         ])
     }
@@ -244,13 +261,23 @@ impl App {
     fn set_theme(&mut self, mode: ThemeMode) -> Task<Message> {
         self.settings.theme = mode;
         self.theme = theme::build(mode);
+        self.save_settings()
+    }
+
+    fn set_language(&mut self, language: Language) -> Task<Message> {
+        self.settings.language = language;
+        i18n::set(language);
+        self.save_settings()
+    }
+
+    fn save_settings(&mut self) -> Task<Message> {
         match settings::save(&self.settings) {
             Ok(()) => Task::none(),
             Err(error) => self.notify(error.to_string()),
         }
     }
 
-    fn open(&mut self, route: Route) -> Task<Message> {
+    pub fn open(&mut self, route: Route) -> Task<Message> {
         self.menu = None;
         if self.route == route {
             return Task::none();
@@ -334,7 +361,8 @@ impl App {
         }
         let (id, open) = window::open(window_settings());
         self.window = Some(id);
-        open.map(|_| Message::WindowOpened)
+        // Страницу забыли, когда окно закрылось, поэтому загружаем её снова.
+        Task::batch([open.map(|_| Message::WindowOpened), self.load_route()])
     }
 
     /// Без входа в аккаунт играть нечему, поэтому крестик выключает приложение совсем.
@@ -343,7 +371,16 @@ impl App {
             return self.quit();
         }
         self.menu = None;
+        self.free_pages();
         self.window.take().map_or_else(Task::none, window::close)
+    }
+
+    /// Пока окно закрыто, страницы не видны: держать их в памяти незачем.
+    fn free_pages(&mut self) {
+        self.tracks = None;
+        self.artist = None;
+        self.likes.forget();
+        self.covers.forget_except(&HashSet::new());
     }
 
     fn tray_event(&mut self, event: tray::Event) -> Task<Message> {
@@ -376,6 +413,7 @@ impl App {
         }
         self.player.wanted_covers(&mut wanted);
         wanted.extend(profile::wanted_cover(self));
+        sidebar::wanted_covers(self, &mut wanted);
         match &self.route {
             Route::Home => home::wanted_covers(self, &mut wanted),
             Route::Search => self.search.wanted_covers(&mut wanted),
@@ -439,6 +477,7 @@ impl App {
         // Окно всегда внутри stack: иначе при открытии меню списки теряют прокрутку.
         let menu = self.menu.as_ref().map(|menu| match menu {
             Menu::Track(menu) => track_menu::view(self, menu, self.window_size),
+            Menu::Entry(menu) => entry_menu::view(self, menu, self.window_size),
             Menu::Profile => profile::menu(self.window_size),
         });
         stack![window].extend(menu).into()
@@ -489,11 +528,12 @@ fn window_settings() -> window::Settings {
     }
 }
 
-fn window_resized(event: Event, _: event::Status, _: window::Id) -> Option<Message> {
+fn window_event(event: Event, _: event::Status, _: window::Id) -> Option<Message> {
     match event {
         Event::Window(window::Event::Opened { size, .. } | window::Event::Resized(size)) => {
             Some(Message::WindowResized(size))
         }
+        Event::Window(window::Event::Closed) => Some(Message::WindowClosed),
         _ => None,
     }
 }

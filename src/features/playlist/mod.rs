@@ -8,6 +8,7 @@ use iced::Task;
 
 use super::likes;
 use crate::app::{App, Message as AppMessage};
+use crate::i18n::tr;
 use crate::spotify::models::{Entry, Page, Track};
 use crate::spotify::{Error, PlayRequest};
 use crate::ui::covers::{Key, Shape};
@@ -75,21 +76,27 @@ fn loaded(app: &mut App, id: u64, result: Result<Page<Track>, Error>) -> Task<Ap
         return Task::none();
     };
     page.is_loading = false;
-    let new_tracks = match result {
+    let first_new = page.tracks.len();
+    match result {
         Ok(loaded) => {
             page.next = loaded.next;
-            page.tracks.extend(loaded.items.iter().cloned());
-            loaded.items
+            page.tracks.extend(loaded.items);
         }
         Err(error) => {
             page.has_failed = true;
             return app.fail(&error);
         }
-    };
-    if page.source == Source::Liked {
-        app.likes.remember_liked(&new_tracks);
     }
-    Task::batch([likes::check(app, &new_tracks), load_if_needed(app)])
+    let Some(page) = &app.tracks else {
+        return Task::none();
+    };
+    // Новые треки проверяем прямо в списке страницы, без копии.
+    let new_tracks = &page.tracks[first_new..];
+    if page.source == Source::Liked {
+        app.likes.remember_liked(new_tracks);
+    }
+    let check = likes::check(app, new_tracks);
+    Task::batch([check, load_if_needed(app)])
 }
 
 /// После ошибки сами не повторяем: для этого есть кнопка.
@@ -123,6 +130,11 @@ fn load_more(app: &mut App) -> Task<AppMessage> {
         };
         AppMessage::Tracks(Message::Loaded(id, result))
     })
+}
+
+/// Так называются лайкнутые треки во всём приложении.
+pub fn liked_name() -> &'static str {
+    tr("Любимые треки", "Liked Songs")
 }
 
 /// Открытый сейчас плейлист, если его можно менять.
@@ -226,9 +238,8 @@ mod tests {
         Track {
             uri: uri.to_owned(),
             name: String::new(),
-            artists: String::new(),
+            artists: Vec::new(),
             cover: None,
-            url: None,
             duration_ms: 0,
         }
     }

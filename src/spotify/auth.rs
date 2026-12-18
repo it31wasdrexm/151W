@@ -11,6 +11,7 @@ use tokio::net::TcpListener;
 
 use super::{Error, callback, endpoints};
 use crate::browser;
+use crate::i18n::{format_tr, tr};
 
 pub const REDIRECT_URI: &str = "http://127.0.0.1:8888/callback";
 const CALLBACK_ADDRESS: &str = "127.0.0.1:8888";
@@ -30,9 +31,12 @@ pub struct Tokens {
 }
 
 pub async fn log_in(http: &reqwest::Client, client_id: &str) -> Result<Tokens, Error> {
-    let listener = TcpListener::bind(CALLBACK_ADDRESS)
-        .await
-        .map_err(|error| Error::Auth(format!("порт 8888 занят ({error})")))?;
+    let listener = TcpListener::bind(CALLBACK_ADDRESS).await.map_err(|error| {
+        Error::Auth(format_tr!(
+            "порт 8888 занят ({error})",
+            "port 8888 is busy ({error})"
+        ))
+    })?;
     let verifier = random_string()?;
     let state = random_string()?;
 
@@ -43,7 +47,7 @@ pub async fn log_in(http: &reqwest::Client, client_id: &str) -> Result<Tokens, E
 
     let code = tokio::time::timeout(LOGIN_TIMEOUT, callback::wait_for_code(&listener, &state))
         .await
-        .map_err(|_| Error::Auth("время ожидания вышло".to_owned()))??;
+        .map_err(|_| Error::Auth(tr("время ожидания вышло", "the wait timed out").to_owned()))??;
 
     request_tokens(
         http,
@@ -89,14 +93,20 @@ async fn request_tokens(http: &reqwest::Client, form: &[(&str, &str)]) -> Result
     }
     // Сбой сервера — не повод выбрасывать сохранённый вход.
     if status.is_server_error() || status.as_u16() == 429 {
-        return Err(Error::Network(format!("сервер входа ответил {status}")));
+        return Err(Error::Network(format_tr!(
+            "сервер входа ответил {status}",
+            "the login server answered {status}"
+        )));
     }
     match response.json::<Failure>().await {
         Ok(failure) if failure.error == "invalid_grant" => Err(Error::SessionExpired),
         Ok(failure) => Err(Error::Auth(
             failure.error_description.unwrap_or(failure.error),
         )),
-        Err(_) => Err(Error::Auth(format!("сервер входа ответил {status}"))),
+        Err(_) => Err(Error::Auth(format_tr!(
+            "сервер входа ответил {status}",
+            "the login server answered {status}"
+        ))),
     }
 }
 

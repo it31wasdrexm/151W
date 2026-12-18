@@ -22,4 +22,4 @@
 
 ## Ideas
 - [ ] Media keys
-- [ ] English interface
+- [x] English interface

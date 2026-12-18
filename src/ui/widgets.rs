@@ -1,6 +1,6 @@
 //! Маленькие общие виджеты: строка текста, обложка, карточка, кнопки.
 
-use iced::widget::{button, column, container, mouse_area, row, scrollable, text};
+use iced::widget::{button, column, container, row, scrollable, text};
 use iced::{Center, Fill};
 
 use super::cover_image::cover_image;
@@ -9,11 +9,15 @@ use super::icons::{self, Icon};
 use super::theme::{self, Tone};
 use super::{Element, icons::toned};
 use crate::app::{Message, Route};
-use crate::spotify::models::{Entry, Kind};
+use crate::features::entry_menu;
+use crate::i18n::tr;
+use crate::spotify::models::{ArtistLink, Entry, Kind};
 
 const CARD_PADDING: f32 = 10.0;
 const TILE_WIDTH: f32 = 236.0;
 const ICON_PX: u32 = 18;
+const PLAY_BUTTON_PX: f32 = 52.0;
+const PLAY_ICON_PX: u32 = 24;
 
 /// Одна строка текста. Длинный текст обрезается, а не переносится.
 pub fn line<'a>(content: impl text::IntoFragment<'a>, size: u32, tone: Tone) -> Element<'a> {
@@ -22,6 +26,39 @@ pub fn line<'a>(content: impl text::IntoFragment<'a>, size: u32, tone: Tone) -> 
         .style(theme::text(tone))
         .wrapping(text::Wrapping::None);
     container(content).width(Fill).clip(true).into()
+}
+
+/// Имена артистов через запятую. Нажатие на имя открывает страницу артиста.
+pub fn artist_links<'a>(artists: &'a [ArtistLink], size: u32) -> Element<'a> {
+    let mut links = row![];
+    for (index, artist) in artists.iter().enumerate() {
+        if index > 0 {
+            links = links.push(text(", ").size(size).style(theme::text(Tone::Muted)));
+        }
+        let name = text(artist.name.as_str())
+            .size(size)
+            .wrapping(text::Wrapping::None);
+        let link = button(name).padding(0).style(theme::link);
+        // Сообщение собирается только при нажатии: строки перерисовываются часто.
+        links = links.push(if artist.id.is_some() {
+            link.on_press_with(move || Message::OpenArtist(artist.clone()))
+        } else {
+            link
+        });
+    }
+    container(links).width(Fill).clip(true).into()
+}
+
+/// Подпись под названием. Если своей нет, пишем, что это.
+pub fn subtitle(entry: &Entry) -> &str {
+    if !entry.subtitle.is_empty() {
+        return &entry.subtitle;
+    }
+    match entry.kind {
+        Kind::Artist => tr("Артист", "Artist"),
+        Kind::Album => tr("Альбом", "Album"),
+        Kind::Playlist => tr("Плейлист", "Playlist"),
+    }
 }
 
 pub fn title<'a>(content: impl text::IntoFragment<'a>) -> Element<'a> {
@@ -62,14 +99,14 @@ pub fn entry_shape(entry: &Entry) -> Shape {
     }
 }
 
-/// Карточка артиста, альбома или плейлиста. Правый клик закрепляет.
+/// Карточка артиста, альбома или плейлиста. Правый клик открывает меню.
 pub fn card<'a>(covers: &Covers, entry: &'a Entry) -> Element<'a> {
     let shape = entry_shape(entry);
     let content = column![
         cover(covers, entry.cover.as_deref(), shape),
         column![
             line(entry.name.as_str(), 14, Tone::Text),
-            line(entry.subtitle.as_str(), 12, Tone::Muted),
+            line(subtitle(entry), 12, Tone::Muted),
         ]
         .spacing(3),
     ]
@@ -79,13 +116,11 @@ pub fn card<'a>(covers: &Covers, entry: &'a Entry) -> Element<'a> {
         .padding(CARD_PADDING)
         .style(theme::flat(false))
         .on_press_with(|| Message::Open(Route::for_entry(entry)));
-    mouse_area(card)
-        .on_right_press(Message::TogglePin(entry.clone()))
-        .into()
+    entry_menu::on_right_click(card, entry)
 }
 
-pub fn cards<'a>(covers: &Covers, entries: &'a [Entry]) -> Element<'a> {
-    row(entries.iter().map(|entry| card(covers, entry)))
+pub fn cards<'a>(covers: &Covers, entries: impl IntoIterator<Item = &'a Entry>) -> Element<'a> {
+    row(entries.into_iter().map(|entry| card(covers, entry)))
         .wrap()
         .into()
 }
@@ -124,6 +159,16 @@ pub fn toggle_button<'a>(icon: Icon, is_active: bool, on_press: Option<Message>)
     button(icons::icon(icon, ICON_PX))
         .padding(7)
         .style(theme::icon(is_active))
+        .on_press_maybe(on_press)
+        .into()
+}
+
+/// Большая круглая кнопка «играть» в шапке страницы.
+pub fn play_button<'a>(is_playing: bool, on_press: Option<Message>) -> Element<'a> {
+    let icon = if is_playing { Icon::Pause } else { Icon::Play };
+    button(container(icons::icon(icon, PLAY_ICON_PX)).center(PLAY_BUTTON_PX))
+        .padding(0)
+        .style(theme::accent)
         .on_press_maybe(on_press)
         .into()
 }

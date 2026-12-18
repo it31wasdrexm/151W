@@ -2,6 +2,7 @@
 
 pub mod artist;
 pub mod auth;
+pub mod entry_menu;
 pub mod home;
 pub mod library;
 pub mod likes;

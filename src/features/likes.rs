@@ -27,6 +27,13 @@ impl Likes {
         self.known.get(uri).copied().unwrap_or(false)
     }
 
+    /// Забывает всё, кроме того, что сейчас сохраняется. Нужное спросим снова.
+    pub fn forget(&mut self) {
+        let saving = &self.saving;
+        self.known.retain(|uri, _| saving.contains(uri));
+        self.known.shrink_to_fit();
+    }
+
     /// Треки из списка лайков проверять не нужно: их могли лайкнуть и на телефоне.
     pub fn remember_liked(&mut self, tracks: &[Track]) {
         for track in tracks {

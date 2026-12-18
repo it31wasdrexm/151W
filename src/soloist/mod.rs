@@ -11,6 +11,8 @@ use std::path::PathBuf;
 use iced::Subscription;
 use tokio::sync::mpsc;
 
+use crate::i18n::{format_tr, tr};
+
 pub use protocol::{Command, ServerMessage};
 
 pub const TERMS_URL: &str = "https://www.spotify.com/legal/end-user-agreement/";
@@ -46,20 +48,44 @@ pub type Link = mpsc::Sender<Request>;
 
 #[derive(Clone, Debug, PartialEq, thiserror::Error)]
 pub enum StopReason {
-    #[error("Soloist не скачался: {0}")]
     NotInstalled(install::Error),
-    #[error("Soloist не запускается: {0}")]
     NotStarted(String),
-    #[error("Эта версия Soloist устарела, а новой у Spotify пока нет")]
     Expired,
-    #[error("Soloist завершился: {0}")]
     Crashed(String),
-    #[error("Soloist запущен, но не отвечает")]
     NoConnection,
-    #[error("{0}")]
     Storage(String),
-    #[error("Soloist остановлен")]
     Finished,
+}
+
+impl std::fmt::Display for StopReason {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let text = match self {
+            StopReason::NotInstalled(error) => format_tr!(
+                "Soloist не скачался: {error}",
+                "Soloist was not downloaded: {error}"
+            ),
+            StopReason::NotStarted(error) => format_tr!(
+                "Soloist не запускается: {error}",
+                "Soloist does not start: {error}"
+            ),
+            StopReason::Expired => tr(
+                "Эта версия Soloist устарела, а новой у Spotify пока нет",
+                "This Soloist version has expired, and Spotify has no newer one yet",
+            )
+            .to_owned(),
+            StopReason::Crashed(error) => {
+                format_tr!("Soloist завершился: {error}", "Soloist stopped: {error}")
+            }
+            StopReason::NoConnection => tr(
+                "Soloist запущен, но не отвечает",
+                "Soloist is running but does not answer",
+            )
+            .to_owned(),
+            StopReason::Storage(error) => error.clone(),
+            StopReason::Finished => tr("Soloist остановлен", "Soloist is stopped").to_owned(),
+        };
+        f.write_str(&text)
+    }
 }
 
 pub fn run(config: Config) -> Subscription<Event> {

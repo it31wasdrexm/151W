@@ -27,6 +27,8 @@ const MAX_FILE_AGE: Duration = Duration::from_secs(30 * 24 * 60 * 60);
 pub enum Shape {
     /// Квадрат 40 px в строке списка.
     Row,
+    /// Круг 40 px: артист в строке панели слева.
+    RowAvatar,
     /// Квадрат 140 px на карточке.
     Card,
     /// Круг 140 px: артист.
@@ -36,9 +38,22 @@ pub enum Shape {
 }
 
 impl Shape {
+    const COUNT: usize = 5;
+    const ALL: [Shape; Shape::COUNT] = [
+        Shape::Row,
+        Shape::RowAvatar,
+        Shape::Card,
+        Shape::Avatar,
+        Shape::Profile,
+    ];
+
+    fn index(self) -> usize {
+        self as usize
+    }
+
     pub fn size(self) -> u32 {
         match self {
-            Shape::Row => 40,
+            Shape::Row | Shape::RowAvatar => 40,
             Shape::Card | Shape::Avatar => 140,
             Shape::Profile => 32,
         }
@@ -48,6 +63,7 @@ impl Shape {
     fn name(self) -> &'static str {
         match self {
             Shape::Row => "row",
+            Shape::RowAvatar => "row-avatar",
             Shape::Card => "card",
             Shape::Avatar => "avatar",
             Shape::Profile => "profile",
@@ -57,6 +73,7 @@ impl Shape {
     pub fn radius(self) -> f32 {
         match self {
             Shape::Row => 5.0,
+            Shape::RowAvatar => 20.0,
             Shape::Card => 8.0,
             Shape::Avatar => 70.0,
             Shape::Profile => 16.0,
@@ -77,7 +94,8 @@ enum Cover {
 }
 
 pub struct Covers {
-    covers: HashMap<Key, Cover>,
+    /// Своя таблица на каждую форму: так обложку можно найти по адресу без копии строки.
+    by_shape: [HashMap<String, Cover>; Shape::COUNT],
     downloads: Arc<Semaphore>,
     http: Option<reqwest::Client>,
 }
@@ -85,7 +103,7 @@ pub struct Covers {
 impl Covers {
     pub fn new() -> Self {
         Covers {
-            covers: HashMap::new(),
+            by_shape: Default::default(),
             downloads: Arc::new(Semaphore::new(MAX_DOWNLOADS)),
             http: http::client()
                 .inspect_err(|error| eprintln!("обложки отключены: {error}"))
@@ -94,11 +112,7 @@ impl Covers {
     }
 
     pub fn get(&self, url: &str, shape: Shape) -> Option<&Handle> {
-        let key = Key {
-            url: url.to_owned(),
-            shape,
-        };
-        match self.covers.get(&key)? {
+        match self.by_shape[shape.index()].get(url)? {
             Cover::Ready(handle) => Some(handle),
             Cover::Loading | Cover::Failed => None,
         }
@@ -111,21 +125,39 @@ impl Covers {
         };
         let mut tasks = Vec::new();
         for key in wanted {
-            if self.covers.contains_key(key) {
+            let covers = &mut self.by_shape[key.shape.index()];
+            if covers.contains_key(&key.url) {
                 continue;
             }
-            self.covers.insert(key.clone(), Cover::Loading);
+            covers.insert(key.url.clone(), Cover::Loading);
             let load = load(http.clone(), self.downloads.clone(), key.clone());
             let key = key.clone();
             tasks.push(Task::perform(load, move |result| {
                 Message::CoverLoaded(key.clone(), result)
             }));
         }
-        if self.covers.len() > MAX_REMEMBERED {
-            self.covers
-                .retain(|key, cover| matches!(cover, Cover::Loading) || wanted.contains(key));
+        if self.len() > MAX_REMEMBERED {
+            self.forget_except(wanted);
         }
         Task::batch(tasks)
+    }
+
+    fn len(&self) -> usize {
+        self.by_shape.iter().map(HashMap::len).sum()
+    }
+
+    /// Забывает всё, кроме нужного сейчас и того, что ещё грузится.
+    pub fn forget_except(&mut self, wanted: &HashSet<Key>) {
+        for (shape, covers) in Shape::ALL.into_iter().zip(&mut self.by_shape) {
+            covers.retain(|url, cover| {
+                matches!(cover, Cover::Loading)
+                    || wanted.contains(&Key {
+                        url: url.clone(),
+                        shape,
+                    })
+            });
+            covers.shrink_to_fit();
+        }
     }
 
     pub fn loaded(&mut self, key: Key, result: Result<Handle, String>) {
@@ -136,7 +168,7 @@ impl Covers {
                 Cover::Failed
             }
         };
-        self.covers.insert(key, cover);
+        self.by_shape[key.shape.index()].insert(key.url, cover);
     }
 }
 
@@ -263,6 +295,13 @@ pub fn remove_old_files() -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_shape_has_its_own_table() {
+        for (index, shape) in Shape::ALL.into_iter().enumerate() {
+            assert_eq!(shape.index(), index);
+        }
+    }
 
     #[test]
     fn avatar_is_round() {

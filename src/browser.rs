@@ -4,12 +4,25 @@ use std::process::Stdio;
 
 use tokio::process::Command;
 
+use crate::i18n::{format_tr, tr};
+
 #[derive(Debug, Clone, thiserror::Error)]
 pub enum Error {
-    #[error("это не ссылка на сайт")]
     NotWebLink,
-    #[error("не получилось открыть браузер: {0}")]
     Launch(String),
+}
+
+impl std::fmt::Display for Error {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let text = match self {
+            Error::NotWebLink => tr("это не ссылка на сайт", "this is not a web link").to_owned(),
+            Error::Launch(error) => format_tr!(
+                "не получилось открыть браузер: {error}",
+                "could not open the browser: {error}"
+            ),
+        };
+        f.write_str(&text)
+    }
 }
 
 pub async fn open(url: &str) -> Result<(), Error> {

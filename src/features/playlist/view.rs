@@ -6,19 +6,20 @@ use iced::{Center, Fill};
 use super::{LIST_ID, Message, Source, State};
 use crate::app::{App, Message as AppMessage};
 use crate::features::player;
+use crate::i18n::tr;
 use crate::ui::covers::Shape;
 use crate::ui::theme::Tone;
 use crate::ui::track_row::{self, track_row};
-use crate::ui::widgets::{accent_button, cover, flat_button, hint, likes_cover, line};
+use crate::ui::widgets::{cover, flat_button, hint, likes_cover, line, subtitle};
 use crate::ui::{Element, virtual_list};
 
 impl State {
     pub fn view<'a>(&'a self, app: &'a App) -> Element<'a> {
         let list = if self.tracks.is_empty() && !self.has_failed {
             let message = if self.is_loading {
-                "Загружаю…"
+                tr("Загружаю…", "Loading…")
             } else {
-                "Здесь пусто"
+                tr("Здесь пусто", "Nothing here")
             };
             center(hint(message)).into()
         } else {
@@ -41,7 +42,8 @@ impl State {
         let mut page = column![self.header(app), list].spacing(16);
         if self.has_failed {
             let retry = AppMessage::Tracks(Message::Retry);
-            page = page.push(flat_button("Не загрузилось. Повторить", Some(retry)));
+            let label = tr("Не загрузилось. Повторить", "Failed to load. Retry");
+            page = page.push(flat_button(label, Some(retry)));
         }
         page.padding([6, 20]).width(Fill).height(Fill).into()
     }
@@ -55,19 +57,17 @@ impl State {
             }
         };
         let (name, subtitle, url) = match &self.source {
-            Source::Liked => ("Лайкнутые треки", "Твоя музыка", None),
-            Source::Playlist(entry) | Source::Album(entry) => (
-                entry.name.as_str(),
-                entry.subtitle.as_str(),
-                entry.url.clone(),
-            ),
+            Source::Liked => (super::liked_name(), tr("Твоя музыка", "Your music"), None),
+            Source::Playlist(entry) | Source::Album(entry) => {
+                (entry.name.as_str(), subtitle(entry), entry.url.clone())
+            }
         };
-        let play = (!self.tracks.is_empty())
-            .then(|| AppMessage::Player(player::Message::Play(self.play_from(0))));
-        let mut buttons = row![accent_button("Слушать", play)].spacing(8);
+        let play = player::page_button(app, &self.tracks, || self.play_from(0));
+        let mut buttons = row![play].spacing(12).align_y(Center);
         if let Some(url) = url {
             let open = AppMessage::OpenUrl(url);
-            buttons = buttons.push(flat_button("Открыть в Spotify", Some(open)));
+            let label = tr("Открыть в Spotify", "Open in Spotify");
+            buttons = buttons.push(flat_button(label, Some(open)));
         }
         row![
             picture,

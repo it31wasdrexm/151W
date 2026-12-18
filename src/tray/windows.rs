@@ -7,7 +7,7 @@ use iced::futures::channel::mpsc::{self, UnboundedSender};
 use tray_icon::menu::{Menu, MenuEvent, MenuItem};
 use tray_icon::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
 
-use super::{Event, MENU, TOOLTIP, picture};
+use super::{Event, TOOLTIP, menu as menu_items, picture};
 
 /// Пока этот объект жив, значок виден.
 pub struct Icon(#[expect(dead_code)] Option<TrayIcon>);
@@ -23,7 +23,7 @@ pub fn start() -> (Icon, impl Stream<Item = Event> + Send) {
 
 fn build(clicks: UnboundedSender<Event>) -> Result<TrayIcon, Box<dyn std::error::Error>> {
     let menu = Menu::new();
-    for (index, (label, _)) in MENU.iter().enumerate() {
+    for (index, (label, _)) in menu_items().iter().enumerate() {
         menu.append(&MenuItem::with_id(index.to_string(), label, true, None))?;
     }
     let mut builder = TrayIconBuilder::new()
@@ -41,8 +41,8 @@ fn build(clicks: UnboundedSender<Event>) -> Result<TrayIcon, Box<dyn std::error:
     let menu_clicks = clicks.clone();
     MenuEvent::set_event_handler(Some(Arc::new(move |event: MenuEvent| {
         let index = event.id.0.parse::<usize>().ok();
-        if let Some((_, event)) = index.and_then(|index| MENU.get(index)) {
-            let _ = menu_clicks.unbounded_send(*event);
+        if let Some((_, event)) = index.and_then(|index| menu_items().get(index).copied()) {
+            let _ = menu_clicks.unbounded_send(event);
         }
     })));
     TrayIconEvent::set_event_handler(Some(move |event| {

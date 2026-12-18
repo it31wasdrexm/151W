@@ -3,7 +3,7 @@
 
 use serde::Deserialize;
 
-use super::models::{Entry, Kind, Page, Profile, Track};
+use super::models::{ArtistLink, Entry, Kind, Page, Profile, Track};
 
 /// Карточке 140 px хватает картинки 300 px, строке 40 px — 64 px.
 const CARD_PX: u32 = 140;
@@ -117,7 +117,8 @@ impl Artist {
             id: self.id?,
             uri: self.uri?,
             name: self.name.unwrap_or_default(),
-            subtitle: "Артист".to_owned(),
+            // Подпись «Артист» добавит вид: на языке, выбранном сейчас.
+            subtitle: String::new(),
             cover: pick_image(self.images, CARD_PX),
             url: self.external_urls.spotify,
             owner_id: None,
@@ -192,7 +193,7 @@ impl Playlist {
             id: self.id?,
             uri: self.uri?,
             name: self.name.unwrap_or_default(),
-            subtitle: owner_name.unwrap_or_else(|| "Плейлист".to_owned()),
+            subtitle: owner_name.unwrap_or_default(),
             cover: pick_image(self.images, CARD_PX),
             url: self.external_urls.spotify,
             owner_id,
@@ -208,8 +209,6 @@ pub struct ApiTrack {
     artists: Option<Vec<Artist>>,
     album: Option<Album>,
     duration_ms: Option<u64>,
-    #[serde(default)]
-    external_urls: ExternalUrls,
 }
 
 impl ApiTrack {
@@ -222,11 +221,20 @@ impl ApiTrack {
         Some(Track {
             uri: self.uri?,
             name: self.name.unwrap_or_default(),
-            artists: join_names(self.artists),
+            artists: self
+                .artists
+                .unwrap_or_default()
+                .into_iter()
+                .filter_map(|artist| {
+                    Some(ArtistLink {
+                        name: artist.name?,
+                        id: artist.id,
+                    })
+                })
+                .collect(),
             cover: self
                 .album
                 .and_then(|album| pick_image(album.images, ROW_PX)),
-            url: self.external_urls.spotify,
             duration_ms: self.duration_ms.unwrap_or(0),
         })
     }
@@ -266,7 +274,7 @@ mod tests {
         let page = paging.into_page(50, 50, |item| item.item?.into_track());
         assert_eq!(page.next, Some(100));
         assert_eq!(page.items.len(), 1);
-        assert_eq!(page.items[0].artists, "A, B");
+        assert_eq!(page.items[0].artist_names(), "A, B");
         assert_eq!(page.items[0].cover.as_deref(), Some("small"));
         Ok(())
     }

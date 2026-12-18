@@ -6,16 +6,15 @@ use iced::widget::{column, container, row};
 use iced::{Center, Fill, Task};
 
 use super::{likes, player, playlist};
-use crate::app::{App, Message as AppMessage};
-use crate::spotify::models::{Entry, Page, Track};
+use crate::app::{App, Message as AppMessage, Route};
+use crate::i18n::tr;
+use crate::spotify::models::{ArtistLink, Entry, Page, Track};
 use crate::spotify::{Error, PlayRequest};
 use crate::ui::Element;
 use crate::ui::covers::{Key, Shape};
 use crate::ui::theme::Tone;
 use crate::ui::track_row::track_row;
-use crate::ui::widgets::{
-    PAGE_PADDING, accent_button, cards, cover, flat_button, hint, line, page, title,
-};
+use crate::ui::widgets::{PAGE_PADDING, cards, cover, flat_button, hint, line, page, title};
 
 #[derive(Clone)]
 pub enum Message {
@@ -23,6 +22,7 @@ pub enum Message {
     MoreAlbums,
     TracksLoaded(u64, Result<Page<Track>, Error>),
     AlbumsLoaded(u64, Result<Page<Entry>, Error>),
+    DetailsLoaded(u64, Result<Option<Entry>, Error>),
 }
 
 /// Список, который подгружается кнопкой «Ещё».
@@ -50,9 +50,12 @@ impl<T> List<T> {
 
     fn footer<'a>(&self, empty: &'a str, more: Message) -> Option<Element<'a>> {
         if self.is_loading {
-            Some(hint("Загружаю…"))
+            Some(hint(tr("Загружаю…", "Loading…")))
         } else if self.next.is_some() {
-            Some(flat_button("Ещё", Some(AppMessage::Artist(more))))
+            Some(flat_button(
+                tr("Ещё", "More"),
+                Some(AppMessage::Artist(more)),
+            ))
         } else {
             self.items.is_empty().then(|| hint(empty))
         }
@@ -66,14 +69,48 @@ pub struct State {
     albums: List<Entry>,
 }
 
+/// Открывает артиста по имени в строке трека. Из подписок берём его целиком, с фото.
+pub fn open_link(app: &mut App, link: ArtistLink) -> Task<AppMessage> {
+    let Some(id) = link.id else {
+        return Task::none();
+    };
+    let followed = app
+        .library
+        .data
+        .artists
+        .iter()
+        .find(|artist| artist.id == id);
+    let artist = followed
+        .cloned()
+        .unwrap_or_else(|| Entry::artist(&id, &link.name));
+    app.open(Route::Artist(artist))
+}
+
 pub fn open(app: &mut App, artist: Entry) -> Task<AppMessage> {
+    let has_photo = artist.cover.is_some();
     app.artist = Some(State {
         id: app.next_id(),
         artist,
         tracks: List::new(),
         albums: List::new(),
     });
-    Task::batch([load_tracks(app), load_albums(app)])
+    let details = if has_photo {
+        Task::none()
+    } else {
+        load_details(app)
+    };
+    Task::batch([load_tracks(app), load_albums(app), details])
+}
+
+fn load_details(app: &App) -> Task<AppMessage> {
+    let (Some(client), Some(page)) = (app.client.clone(), &app.artist) else {
+        return Task::none();
+    };
+    let (id, artist_id) = (page.id, page.artist.id.clone());
+    Task::future(async move {
+        let result = client.artist(&artist_id).await;
+        AppMessage::Artist(Message::DetailsLoaded(id, result))
+    })
 }
 
 fn load_tracks(app: &mut App) -> Task<AppMessage> {
@@ -116,9 +153,11 @@ pub fn update(app: &mut App, message: Message) -> Task<AppMessage> {
             match result {
                 Ok(loaded) => {
                     page.tracks.next = loaded.next;
+                    let first_new = page.tracks.items.len();
                     let new_tracks = without_repeats(&page.tracks.items, loaded.items);
-                    page.tracks.items.extend(new_tracks.iter().cloned());
-                    likes::check(app, &new_tracks)
+                    page.tracks.items.extend(new_tracks);
+                    let tracks = app.artist.as_ref().map(|page| &page.tracks.items);
+                    tracks.map_or_else(Task::none, |tracks| likes::check(app, &tracks[first_new..]))
                 }
                 Err(error) => app.fail(&error),
             }
@@ -137,12 +176,25 @@ pub fn update(app: &mut App, message: Message) -> Task<AppMessage> {
                 Err(error) => app.fail(&error),
             }
         }
+        Message::DetailsLoaded(id, result) => {
+            let Some(page) = app.artist.as_mut().filter(|page| page.id == id) else {
+                return Task::none();
+            };
+            match result {
+                Ok(Some(details)) => {
+                    page.artist.cover = details.cover;
+                    Task::none()
+                }
+                // Без фото страница всё равно работает, поэтому молчим.
+                Ok(None) | Err(_) => Task::none(),
+            }
+        }
     }
 }
 
 /// Один и тот же трек часто выходит и синглом, и в альбоме: показываем его один раз.
 fn without_repeats(shown: &[Track], found: Vec<Track>) -> Vec<Track> {
-    let key = |track: &Track| (track.name.to_lowercase(), track.artists.clone());
+    let key = |track: &Track| (track.name.to_lowercase(), track.artist_names());
     let mut seen: HashSet<_> = shown.iter().map(key).collect();
     found
         .into_iter()
@@ -161,13 +213,18 @@ impl State {
         });
         let content = column![
             self.header(app),
-            title("Треки"),
+            title(tr("Треки", "Tracks")),
             column(rows),
-            self.tracks.footer("Треков не нашлось", Message::MoreTracks),
-            title("Альбомы и синглы"),
+            self.tracks.footer(
+                tr("Треков не нашлось", "No tracks found"),
+                Message::MoreTracks
+            ),
+            title(tr("Альбомы и синглы", "Albums and singles")),
             cards(app.covers(), &self.albums.items),
-            self.albums
-                .footer("Альбомов и синглов нет", Message::MoreAlbums),
+            self.albums.footer(
+                tr("Альбомов и синглов нет", "No albums or singles"),
+                Message::MoreAlbums
+            ),
         ]
         .spacing(14)
         .width(Fill);
@@ -175,21 +232,22 @@ impl State {
     }
 
     fn header<'a>(&'a self, app: &'a App) -> Element<'a> {
-        let play = AppMessage::Player(player::Message::Play(PlayRequest::Context {
+        let play = player::page_button(app, &self.tracks.items, || PlayRequest::Context {
             uri: self.artist.uri.clone(),
             from: None,
-        }));
+        });
         let open_url = self.artist.url.clone().map(AppMessage::OpenUrl);
         row![
             cover(app.covers(), self.artist.cover.as_deref(), Shape::Avatar),
             column![
-                line("Артист", 13, Tone::Muted),
+                line(tr("Артист", "Artist"), 13, Tone::Muted),
                 line(self.artist.name.as_str(), 34, Tone::Text),
                 row![
-                    accent_button("Слушать", Some(play)),
-                    flat_button("Открыть в Spotify", open_url),
+                    play,
+                    flat_button(tr("Открыть в Spotify", "Open in Spotify"), open_url),
                 ]
-                .spacing(8),
+                .spacing(12)
+                .align_y(Center),
             ]
             .spacing(10),
         ]
@@ -223,9 +281,11 @@ mod tests {
         Track {
             uri: uri.to_owned(),
             name: name.to_owned(),
-            artists: "A".to_owned(),
+            artists: vec![ArtistLink {
+                id: None,
+                name: "A".to_owned(),
+            }],
             cover: None,
-            url: None,
             duration_ms: 0,
         }
     }

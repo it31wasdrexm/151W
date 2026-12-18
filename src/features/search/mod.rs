@@ -8,6 +8,7 @@ use iced::Task;
 
 use super::likes;
 use crate::app::{App, Message as AppMessage, Route};
+use crate::i18n::tr;
 use crate::spotify::models::{Entry, Page, Track};
 use crate::spotify::{Error, SearchPage};
 use crate::ui::covers::{Key, Shape};
@@ -31,10 +32,10 @@ impl Tab {
 
     fn label(self) -> &'static str {
         match self {
-            Tab::Tracks => "Треки",
-            Tab::Artists => "Артисты",
-            Tab::Albums => "Альбомы",
-            Tab::Playlists => "Плейлисты",
+            Tab::Tracks => tr("Треки", "Tracks"),
+            Tab::Artists => tr("Артисты", "Artists"),
+            Tab::Albums => tr("Альбомы", "Albums"),
+            Tab::Playlists => tr("Плейлисты", "Playlists"),
         }
     }
 
@@ -136,9 +137,9 @@ fn loaded(app: &mut App, id: u64, result: Result<SearchPage, Error>) -> Task<App
     append(&mut state.artists, found.artists);
     append(&mut state.albums, found.albums);
     append(&mut state.playlists, found.playlists);
-    let new_tracks = found.tracks.clone().unwrap_or_default().items;
+    let first_new = state.tracks.items.len();
     append(&mut state.tracks, found.tracks);
-    likes::check(app, &new_tracks)
+    likes::check(app, &app.search.tracks.items[first_new..])
 }
 
 fn append<T>(list: &mut Page<T>, more: Option<Page<T>>) {

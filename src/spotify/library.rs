@@ -4,7 +4,8 @@ use reqwest::Method;
 use serde_json::json;
 
 use super::dto::{
-    Album, ApiProfile, ApiTrack, FollowedArtists, Paging, Playlist, PlaylistItem, SavedTrack,
+    Album, ApiProfile, ApiTrack, Artist, FollowedArtists, Paging, Playlist, PlaylistItem,
+    SavedTrack,
 };
 use super::models::{Entry, Page, Profile, Track};
 use super::{Client, Error};
@@ -81,6 +82,12 @@ impl Client {
             track.cover = album.cover.clone();
             Some(track)
         }))
+    }
+
+    /// Артист целиком: нужен ради фото, когда известны только id и имя.
+    pub async fn artist(&self, id: &str) -> Result<Option<Entry>, Error> {
+        let artist: Artist = self.get(&format!("/artists/{id}"), &[]).await?;
+        Ok(artist.into_entry())
     }
 
     pub async fn artist_albums(&self, id: &str, offset: u32) -> Result<Page<Entry>, Error> {

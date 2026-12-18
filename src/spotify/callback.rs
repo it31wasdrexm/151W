@@ -7,6 +7,7 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 
 use super::Error;
+use crate::i18n::tr;
 
 /// Браузер может открыть соединение и молчать, поэтому долго не ждём.
 const READ_TIMEOUT: Duration = Duration::from_secs(2);
@@ -22,13 +23,26 @@ pub async fn wait_for_code(listener: &TcpListener, state: &str) -> Result<String
         match parse_request(&request, state) {
             Some(result) => {
                 let text = match &result {
-                    Ok(_) => "Готово, вернись в 151W. Эту вкладку можно закрыть.",
-                    Err(_) => "Вход отменён. Вернись в 151W и попробуй ещё раз.",
+                    Ok(_) => tr(
+                        "Готово, вернись в 151W. Эту вкладку можно закрыть.",
+                        "Done, go back to 151W. You can close this tab.",
+                    ),
+                    Err(_) => tr(
+                        "Вход отменён. Вернись в 151W и попробуй ещё раз.",
+                        "Login was cancelled. Go back to 151W and try again.",
+                    ),
                 };
                 respond(&mut stream, "200 OK", text).await;
                 return result;
             }
-            None => respond(&mut stream, "404 Not Found", "Здесь ничего нет.").await,
+            None => {
+                respond(
+                    &mut stream,
+                    "404 Not Found",
+                    tr("Здесь ничего нет.", "Nothing here."),
+                )
+                .await
+            }
         }
     }
 }

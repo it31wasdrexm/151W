@@ -17,6 +17,7 @@ use tokio::process::Command;
 
 use super::hide_console;
 use crate::http;
+use crate::i18n::{format_tr, tr};
 use crate::storage::paths;
 
 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
@@ -44,16 +45,40 @@ const MOVE_RETRY: Duration = Duration::from_millis(300);
 
 #[derive(Debug, Clone, PartialEq, thiserror::Error)]
 pub enum Error {
-    #[error("нет связи с сервером Spotify: {0}")]
     Network(String),
-    #[error("сервер прислал слишком большой файл")]
     TooBig,
-    #[error("архив не распаковался: {0}")]
     Unpack(String),
-    #[error("скачанная программа не запускается: {0}")]
     Broken(String),
-    #[error("не получилось записать на диск: {0}")]
     Disk(String),
+}
+
+impl std::fmt::Display for Error {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let text = match self {
+            Error::Network(error) => format_tr!(
+                "нет связи с сервером Spotify: {error}",
+                "no connection to the Spotify server: {error}"
+            ),
+            Error::TooBig => tr(
+                "сервер прислал слишком большой файл",
+                "the server sent a file that is too big",
+            )
+            .to_owned(),
+            Error::Unpack(error) => format_tr!(
+                "архив не распаковался: {error}",
+                "the archive did not unpack: {error}"
+            ),
+            Error::Broken(error) => format_tr!(
+                "скачанная программа не запускается: {error}",
+                "the downloaded program does not start: {error}"
+            ),
+            Error::Disk(error) => format_tr!(
+                "не получилось записать на диск: {error}",
+                "could not write to disk: {error}"
+            ),
+        };
+        f.write_str(&text)
+    }
 }
 
 #[derive(Clone)]
@@ -171,7 +196,10 @@ async fn check(program: &Path) -> Result<(), Error> {
         .await
         .is_ok_and(|data| data.is_file());
     if !is_file {
-        return Err(Error::Broken(format!("в архиве нет {PROGRAM}")));
+        return Err(Error::Broken(format_tr!(
+            "в архиве нет {PROGRAM}",
+            "{PROGRAM} is not in the archive"
+        )));
     }
     let mut command = Command::new(program);
     command.arg("--version");
@@ -188,7 +216,7 @@ async fn run_quietly(mut command: Command) -> Result<std::process::Output, Strin
     command.stdin(Stdio::null()).kill_on_drop(true);
     tokio::time::timeout(CHECK_TIMEOUT, command.output())
         .await
-        .map_err(|_| "слишком долго".to_owned())?
+        .map_err(|_| tr("слишком долго", "it took too long").to_owned())?
         .map_err(|error| error.to_string())
 }
 

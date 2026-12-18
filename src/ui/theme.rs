@@ -196,6 +196,19 @@ pub fn flat(is_active: bool) -> impl Fn(&Theme, button::Status) -> button::Style
     }
 }
 
+/// Имя артиста в строке: обычный текст, который светлеет под мышью.
+pub fn link(theme: &Theme, status: button::Status) -> button::Style {
+    let colors = colors(theme);
+    button::Style {
+        text_color: if is_hovered(status) {
+            colors.text
+        } else {
+            colors.muted
+        },
+        ..button::Style::default()
+    }
+}
+
 /// Плитка и второстепенная кнопка: видны и без мыши.
 pub fn tile(theme: &Theme, status: button::Status) -> button::Style {
     let colors = colors(theme);

@@ -34,6 +34,7 @@ pub enum Icon {
     Open,
     Person,
     Power,
+    Pin,
 }
 
 impl Icon {

@@ -46,6 +46,10 @@ returns to `http://127.0.0.1:8888/callback`, where 151W listens only while you l
 - One HTTP client for everything and one worker thread instead of one per CPU core.
 - The release build optimizes drawing code for speed and everything else for size.
 - The library is cached on disk, so the app opens before Spotify answers.
+- When the window closes, the open page, the like marks and the cover list are dropped, and on
+  Linux the freed memory goes back to the system (`malloc_trim`). The page loads again when the
+  window opens.
+- Covers are looked up by address without copying it, and loaded track pages are not copied.
 
 ## Artist tracks
 
@@ -63,7 +67,8 @@ Spotify removed the "top tracks" method in 2026, so the artist page searches for
 | Soloist session | `~/.local/share/w151/soloist` | `%LOCALAPPDATA%\w151\soloist` |
 
 Removing the app does not touch any of this, so a new install continues where the old one stopped.
-Pins are local and are not synced with Spotify. Logging out removes the token and the library copy.
+Pins are local and are not synced with Spotify. A pinned item is shown only in the pinned section of
+the sidebar, and goes back to its list when you unpin it. Logging out removes the token and the library copy.
 
 ## Security
 
@@ -78,6 +83,8 @@ Pins are local and are not synced with Spotify. Logging out removes the token an
 ```
 src/
   main.rs      window settings
+  memory.rs    gives freed memory back to the system
+  i18n.rs      interface language (Russian or English)
   app.rs       app state, routes, messages
   browser.rs   opens links in your browser
   http.rs      the shared HTTP client

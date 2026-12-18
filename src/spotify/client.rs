@@ -11,6 +11,7 @@ use serde_json::Value;
 
 use super::{Error, auth, endpoints};
 use crate::http;
+use crate::i18n::tr;
 use crate::storage::secrets::{self, Secret};
 
 const MAX_ATTEMPTS: u32 = 4;
@@ -56,9 +57,15 @@ impl Client {
     pub async fn log_in(client_id: String) -> Result<(Self, Option<crate::storage::Error>), Error> {
         let http = http::client()?;
         let tokens = auth::log_in(&http, &client_id).await?;
-        let refresh_token = tokens
-            .refresh_token
-            .ok_or_else(|| Error::Auth("Spotify не прислал refresh token".to_owned()))?;
+        let refresh_token = tokens.refresh_token.ok_or_else(|| {
+            Error::Auth(
+                tr(
+                    "Spotify не прислал refresh token",
+                    "Spotify sent no refresh token",
+                )
+                .to_owned(),
+            )
+        })?;
         let save_error = secrets::save(Secret::RefreshToken, refresh_token.clone())
             .await
             .err();

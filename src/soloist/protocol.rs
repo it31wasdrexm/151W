@@ -4,6 +4,8 @@
 use serde::Deserialize;
 use serde_json::json;
 
+use crate::spotify::models::ArtistLink;
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Command {
     Play,
@@ -199,14 +201,14 @@ impl Entity {
         self.decorations.identity.as_ref()?.name.as_deref()
     }
 
-    pub fn creators(&self) -> String {
-        self.decorations
-            .creators
-            .iter()
-            .flatten()
-            .filter_map(|creator| creator.entity.as_ref()?.name())
-            .collect::<Vec<_>>()
-            .join(", ")
+    pub fn creators(&self) -> Vec<ArtistLink> {
+        let creators = self.decorations.creators.iter().flatten();
+        creators
+            .filter_map(|creator| {
+                let entity = creator.entity.as_ref()?;
+                Some(ArtistLink::from_uri(&entity.uri, entity.name()?))
+            })
+            .collect()
     }
 
     pub fn duration_ms(&self) -> u64 {
@@ -258,7 +260,9 @@ mod tests {
             panic!("не тот вид сообщения");
         };
         assert_eq!(item.name(), Some("My Song"));
-        assert_eq!(item.creators(), "Me");
+        let creators = item.creators();
+        assert_eq!(creators[0].name, "Me");
+        assert_eq!(creators[0].id.as_deref(), Some("1"));
         assert_eq!(item.small_cover(), Some("https://small"));
         assert_eq!(item.duration_ms(), 210_000);
         Ok(())

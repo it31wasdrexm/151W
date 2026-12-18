@@ -6,7 +6,7 @@ use iced::stream;
 use ksni::TrayMethods;
 use ksni::menu::StandardItem;
 
-use super::{Event, MENU, TOOLTIP, picture};
+use super::{Event, TOOLTIP, menu, picture};
 
 /// В Linux значок живёт в фоновой задаче, хранить в приложении нечего.
 pub struct Icon;
@@ -56,7 +56,7 @@ impl ksni::Tray for Tray {
     }
 
     fn menu(&self) -> Vec<ksni::MenuItem<Self>> {
-        let items = MENU.iter().map(|&(label, event)| {
+        let items = menu().into_iter().map(|(label, event)| {
             StandardItem {
                 label: label.to_owned(),
                 activate: Box::new(move |tray: &mut Self| tray.send(event)),

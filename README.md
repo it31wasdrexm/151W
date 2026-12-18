@@ -18,13 +18,14 @@ player that runs in the background.
 
 ## Features
 
-- Your playlists, followed artists and liked tracks one click away
+- Your playlists, followed artists and Liked Songs one click away
 - Search for tracks, artists, albums and playlists
 - Artist pages with tracks, albums and singles
 - Like tracks, add them to the queue or to a playlist, remove them from your playlists
 - Play, pause, skip, seek, volume, shuffle and repeat (the whole list or one track)
 - Dark (pure black) and light themes
-- Pin any playlist, album or artist to the sidebar with a right click
+- Pin any playlist, album or artist to the top of the sidebar from its right-click menu
+- Click an artist's name in any track list to open the artist
 - Keeps playing when the window is closed: control it from the tray icon
 
 ## What you need
@@ -57,14 +58,14 @@ Settings, pins and the login stay on the computer when you remove or update the 
 
 After that 151W works on its own.
 
-The close button only closes the window. To turn 151W off, use **Выключить** in the tray menu or
+The close button only closes the window. To turn 151W off, use **Выключить** (**Quit**) in the tray menu or
 in the menu of your avatar.
 
 > A Soloist build works for 90 days. When it expires, 151W downloads the new one.
 > By using Soloist you accept the
 > [Spotify Terms of Use](https://www.spotify.com/legal/end-user-agreement/).
 
-The interface is in Russian for now.
+The interface is in Russian or English: choose the language in Settings.
 
 ## Docs
 

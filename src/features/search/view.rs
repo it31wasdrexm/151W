@@ -6,6 +6,7 @@ use iced::widget::{column, container, row, text_input};
 use super::{Message, State, Tab};
 use crate::app::{App, Message as AppMessage};
 use crate::features::{player, playlist};
+use crate::i18n::tr;
 use crate::ui::icons::{self, Icon};
 use crate::ui::track_row::track_row;
 use crate::ui::widgets::{PAGE_PADDING, cards, chip, flat_button, hint, page};
@@ -22,15 +23,18 @@ pub fn input(state: &State) -> Element<'_> {
         spacing: 10.0,
         side: text_input::Side::Left,
     };
-    text_input("Что хочешь послушать?", &state.text)
-        .icon(icon)
-        .on_input(|text| AppMessage::Search(Message::TextChanged(text)))
-        .on_submit(AppMessage::Search(Message::Submit))
-        .padding([10, 16])
-        .size(14)
-        .style(theme::input(INPUT_RADIUS))
-        .width(INPUT_WIDTH)
-        .into()
+    text_input(
+        tr("Что хочешь послушать?", "What do you want to hear?"),
+        &state.text,
+    )
+    .icon(icon)
+    .on_input(|text| AppMessage::Search(Message::TextChanged(text)))
+    .on_submit(AppMessage::Search(Message::Submit))
+    .padding([10, 16])
+    .size(14)
+    .style(theme::input(INPUT_RADIUS))
+    .width(INPUT_WIDTH)
+    .into()
 }
 
 pub fn view(app: &App) -> Element<'_> {
@@ -49,11 +53,11 @@ pub fn view(app: &App) -> Element<'_> {
         _ => cards(app.covers(), &state.entries().items),
     };
     let footer = if state.is_loading {
-        hint("Ищу…")
+        hint(tr("Ищу…", "Searching…"))
     } else if state.next().is_some() {
-        flat_button("Ещё", Some(AppMessage::Search(Message::More)))
+        flat_button(tr("Ещё", "More"), Some(AppMessage::Search(Message::More)))
     } else if state.is_empty() {
-        hint("Ничего не нашлось")
+        hint(tr("Ничего не нашлось", "Nothing found"))
     } else {
         hint("")
     };

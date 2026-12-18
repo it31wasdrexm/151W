@@ -9,6 +9,8 @@ mod platform;
 
 use image::RgbaImage;
 
+use crate::i18n::tr;
+
 pub use platform::{Icon, start};
 
 const TOOLTIP: &str = "151W";
@@ -23,13 +25,16 @@ pub enum Event {
     Quit,
 }
 
-const MENU: [(&str, Event); 5] = [
-    ("Открыть 151W", Event::Show),
-    ("Играть / пауза", Event::TogglePlay),
-    ("Следующий трек", Event::Next),
-    ("Предыдущий трек", Event::Previous),
-    ("Выключить", Event::Quit),
-];
+/// Пункты меню на текущем языке.
+fn menu() -> [(&'static str, Event); 5] {
+    [
+        (tr("Открыть 151W", "Open 151W"), Event::Show),
+        (tr("Играть / пауза", "Play / pause"), Event::TogglePlay),
+        (tr("Следующий трек", "Next track"), Event::Next),
+        (tr("Предыдущий трек", "Previous track"), Event::Previous),
+        (tr("Выключить", "Quit"), Event::Quit),
+    ]
+}
 
 fn picture() -> Option<RgbaImage> {
     let picture = image::load_from_memory(include_bytes!("../../assets/icon.png")).ok()?;

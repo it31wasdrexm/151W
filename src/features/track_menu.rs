@@ -5,6 +5,7 @@ use iced::{Fill, Point, Size, Task};
 
 use super::{player, playlist};
 use crate::app::{App, Menu, Message as AppMessage};
+use crate::i18n::{format_tr, tr};
 use crate::soloist::Command;
 use crate::spotify::Error;
 use crate::spotify::models::{Entry, Track};
@@ -61,7 +62,7 @@ pub fn update(app: &mut App, message: Message) -> Task<AppMessage> {
             app.menu = None;
             let command = Command::AddToQueue { uri: track.uri };
             match player::send(app, command) {
-                Ok(()) => app.notify(format!("В очереди: {}", track.name)),
+                Ok(()) => app.notify(format_tr!("В очереди: {}", "Queued: {}", track.name)),
                 Err(problem) => app.notify(problem),
             }
         }
@@ -86,13 +87,23 @@ pub fn update(app: &mut App, message: Message) -> Task<AppMessage> {
             })
         }
         Message::Added(playlist, track, Ok(())) => {
-            let text = format!("«{}» добавлен в «{}»", track.name, playlist.name);
+            let text = format_tr!(
+                "«{}» добавлен в «{}»",
+                "\"{}\" was added to \"{}\"",
+                track.name,
+                playlist.name
+            );
             playlist::track_added(app, &playlist, track);
             app.notify(text)
         }
         Message::Removed(playlist, track, Ok(())) => {
             playlist::track_removed(app, &playlist, &track);
-            app.notify(format!("«{}» убран из «{}»", track.name, playlist.name))
+            app.notify(format_tr!(
+                "«{}» убран из «{}»",
+                "\"{}\" was removed from \"{}\"",
+                track.name,
+                playlist.name
+            ))
         }
         Message::Added(_, _, Err(error)) | Message::Removed(_, _, Err(error)) => app.fail(&error),
     }
@@ -111,19 +122,25 @@ fn actions<'a>(app: &'a App, track: &'a Track) -> Items<'a> {
     if track.is_catalog_track() {
         let is_liked = app.likes.is_liked(&track.uri);
         let (icon, label) = if is_liked {
-            (Icon::Heart, "Убрать из любимых")
+            (
+                Icon::Heart,
+                tr("Убрать из любимых треков", "Remove from Liked Songs"),
+            )
         } else {
-            (Icon::HeartOutline, "Добавить в любимые")
+            (
+                Icon::HeartOutline,
+                tr("Добавить в любимые треки", "Add to Liked Songs"),
+            )
         };
         items = items
             .add(
                 Icon::Queue,
-                "Добавить в очередь",
+                tr("Добавить в очередь", "Add to queue"),
                 AppMessage::Menu(Message::AddToQueue(track.clone())),
             )
             .add_submenu(
                 Icon::Plus,
-                "Добавить в плейлист",
+                tr("Добавить в плейлист", "Add to playlist"),
                 AppMessage::Menu(Message::ShowPage(Page::Playlists)),
             )
             .add(icon, label, AppMessage::SetLiked(track.clone(), !is_liked));
@@ -132,15 +149,15 @@ fn actions<'a>(app: &'a App, track: &'a Track) -> Items<'a> {
         let remove = Message::RemoveFromPlaylist(playlist.clone(), track.clone());
         items = items.add(
             Icon::Remove,
-            "Убрать из плейлиста",
+            tr("Убрать из плейлиста", "Remove from playlist"),
             AppMessage::Menu(remove),
         );
     }
-    match &track.url {
+    match track.url() {
         Some(url) => items.add_divider().add(
             Icon::Open,
-            "Открыть в Spotify",
-            AppMessage::OpenUrl(url.clone()),
+            tr("Открыть в Spotify", "Open in Spotify"),
+            AppMessage::OpenUrl(url),
         ),
         None => items,
     }
@@ -156,10 +173,13 @@ fn playlists<'a>(app: &'a App, track: &'a Track) -> Items<'a> {
         .collect();
     let back = AppMessage::Menu(Message::ShowPage(Page::Actions));
     let items = Items::default()
-        .add(Icon::Back, "Назад", back)
+        .add(Icon::Back, tr("Назад", "Back"), back)
         .add_divider();
     if editable.is_empty() {
-        return items.add_hint("Своих плейлистов нет");
+        return items.add_hint(tr(
+            "Своих плейлистов нет",
+            "You have no playlists of your own",
+        ));
     }
     let height = (editable.len() as f32 * ITEM_HEIGHT).min(MAX_PLAYLISTS_HEIGHT);
     let list = scrollable(column(editable))

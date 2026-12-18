@@ -8,7 +8,7 @@ use super::hover_cell::hover_cell;
 use super::icons::{Icon, toned};
 use super::menu_area::menu_area;
 use super::theme::{self, Tone};
-use super::widgets::{clock, cover, line};
+use super::widgets::{artist_links, clock, cover, line};
 use super::{Element, widgets};
 use crate::app::Message;
 use crate::features::likes::Likes;
@@ -48,7 +48,7 @@ pub fn track_row<'a>(
     };
     let names = column![
         line(track.name.as_str(), 14, name_tone),
-        line(track.artists.as_str(), 12, Tone::Muted),
+        artist_links(&track.artists, 12),
     ]
     .spacing(2);
     let open_menu = |point| Message::Menu(track_menu::Message::Open(track.clone(), point));

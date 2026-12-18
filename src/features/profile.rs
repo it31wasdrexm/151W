@@ -4,6 +4,7 @@ use iced::widget::{button, container, text};
 use iced::{Center, Point, Size};
 
 use crate::app::{App, Menu, Message, Route};
+use crate::i18n::tr;
 use crate::ui::covers::{Key, Shape};
 use crate::ui::icons::{Icon, icon};
 use crate::ui::popup::{self, Items};
@@ -37,8 +38,12 @@ pub fn wanted_cover(app: &App) -> Option<Key> {
 pub fn menu<'a>(window: Size) -> Element<'a> {
     let settings = Message::Open(Route::Settings);
     let items = Items::default()
-        .add(Icon::Settings, "Настройки", settings)
-        .add(Icon::Power, "Выключить 151W", Message::Quit);
+        .add(Icon::Settings, tr("Настройки", "Settings"), settings)
+        .add(
+            Icon::Power,
+            tr("Выключить 151W", "Quit 151W"),
+            Message::Quit,
+        );
     let corner = Point::new(window.width, MENU_TOP);
     popup::view(items, corner, MENU_WIDTH, window, Message::CloseMenu)
 }
