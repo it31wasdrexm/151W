@@ -75,7 +75,7 @@ The interface is in Russian for now.
 - [Roadmap](docs/roadmap.md)
 
 ## Licenses
-- [MIT LICENSE] (LICENSE)
+- [MIT LICENSE](LICENSE)
 
 ## Disclaimer
 
