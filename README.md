@@ -75,9 +75,7 @@ The interface is in Russian for now.
 - [Roadmap](docs/roadmap.md)
 
 ## Licenses
-
-The text font is a modified Noto Sans under the
-[SIL Open Font License](assets/text-font-license.txt).
+MIT LICENCE LICENCE.md
 
 ## Disclaimer
 
