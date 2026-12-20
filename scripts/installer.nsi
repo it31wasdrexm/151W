@@ -45,6 +45,8 @@ VIAddVersionKey "LegalCopyright" "it31wasdrexm"
     ${EndIf}
   ${ElseIf} ${FileExists} "$INSTDIR\${APP}.exe"
     ExecWait '"$INSTDIR\${APP}.exe" --quit'
+    ; The process can hold its file for a moment after it stops answering.
+    Sleep 1000
   ${EndIf}
 !macroend
 
@@ -67,6 +69,11 @@ Section
   WriteRegDWORD HKCU "${UNINSTALL_KEY}" "NoRepair" 1
   SectionGetSize 0 $0
   WriteRegDWORD HKCU "${UNINSTALL_KEY}" "EstimatedSize" $0
+
+  ; The app runs the installer with /S to update itself: open the new version afterwards.
+  ${If} ${Silent}
+    Exec '"$INSTDIR\${APP}.exe"'
+  ${EndIf}
 SectionEnd
 
 Section "Uninstall"

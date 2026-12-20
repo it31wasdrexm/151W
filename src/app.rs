@@ -10,7 +10,7 @@ use crate::browser;
 use crate::features::likes::{self, Likes};
 use crate::features::{
     artist, auth, entry_menu, home, library, pins, player, playlist, profile, search, sidebar,
-    track_menu,
+    track_menu, update,
 };
 use crate::i18n;
 use crate::instance::{self, Request};
@@ -81,6 +81,7 @@ pub enum Message {
     OpenArtist(ArtistLink),
     SetLiked(Track, bool),
     Likes(likes::Message),
+    Update(update::Message),
     CoverLoaded(covers::Key, Result<image::Handle, String>),
     OpenUrl(String),
     UrlOpened(Result<(), browser::Error>),
@@ -116,6 +117,7 @@ pub struct App {
     pub menu: Option<Menu>,
     pub pins: Vec<Entry>,
     pub likes: Likes,
+    pub update: update::State,
     covers: Covers,
     /// `None` — окно закрыто, приложение работает в трее.
     window: Option<window::Id>,
@@ -152,6 +154,7 @@ impl App {
             menu: None,
             pins: crate::storage::pins::load(),
             likes: Likes::default(),
+            update: update::State::default(),
             covers: Covers::new(),
             notice: None,
             last_id: 0,
@@ -214,6 +217,7 @@ impl App {
                 likes::set(self, track, is_liked)
             }
             Message::Likes(message) => likes::update(self, message),
+            Message::Update(message) => update::update(self, message),
             Message::CoverLoaded(key, result) => {
                 self.covers.loaded(key, result);
                 Task::none()
@@ -306,7 +310,8 @@ impl App {
         match self.route.clone() {
             Route::Tracks(source) => playlist::open(self, source),
             Route::Artist(entry) => artist::open(self, entry),
-            Route::Home | Route::Search | Route::Settings => Task::none(),
+            Route::Settings => update::check_once(self),
+            Route::Home | Route::Search => Task::none(),
         }
     }
 
@@ -395,8 +400,13 @@ impl App {
     }
 
     /// Сначала даём Soloist сохранить свою сессию и только потом выходим.
+    /// Повторная просьба (установщик шлёт `--quit`, пока мы не выйдем) ничего не меняет:
+    /// выход наступит, когда Soloist остановится или выйдет время.
     fn quit(&mut self) -> Task<Message> {
-        if self.is_closing || !self.player.is_running() {
+        if self.is_closing {
+            return Task::none();
+        }
+        if !self.player.is_running() {
             return iced::exit();
         }
         self.is_closing = true;

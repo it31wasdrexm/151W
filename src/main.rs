@@ -14,6 +14,7 @@ mod spotify;
 mod storage;
 mod tray;
 mod ui;
+mod updater;
 
 use app::App;
 use runtime::SmallRuntime;
@@ -22,6 +23,10 @@ fn main() -> iced::Result {
     if std::env::args().any(|argument| argument == "--quit") {
         instance::quit_running();
         return Ok(());
+    }
+    // После обновления: новая версия сама выключает старую и ждёт её выхода.
+    if std::env::args().any(|argument| argument == "--replace") {
+        instance::quit_running();
     }
     if instance::show_running() {
         return Ok(());

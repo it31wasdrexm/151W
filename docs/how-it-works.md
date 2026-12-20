@@ -23,6 +23,21 @@ login 151W downloads it from `soloist-builds.spotifycdn.com`, unpacks it with th
 checks that it starts, and only then puts it in place of the old copy. The same happens when a build
 expires (exit code 10). Spotify publishes no checksums, so the protection is HTTPS.
 
+## Updates
+
+When Settings open, 151W asks the GitHub API once for the latest release. If it is newer, the
+**Update** button downloads the file for this system and the matching `.sha256` file from the same
+release, checks the SHA-256 and only then installs it. Files are taken only from
+`github.com/it31wasdrexm/151W/releases/download/`.
+
+- **Windows**: runs the setup with `/S`. It quits the app (`--quit`), installs into the same folder
+  and starts the new version.
+- **Linux, `.deb`** (the app is in `/usr`): `pkexec apt-get install` asks for the password in a window.
+- **Linux, `.tar.gz`**: the program file is replaced in place.
+
+On Linux the new version starts with `--replace`: it asks the old one to quit, waits, then opens.
+Settings, pins and the login are not touched.
+
 ## In the background
 
 Closing the window frees its memory, the music keeps playing. The window opens again from the tray
@@ -95,6 +110,7 @@ src/
   soloist/     Soloist process and its WebSocket
   storage/     settings, pins, library cache, secrets
   tray/        tray icon for Linux and Windows
+  updater/     updates the app from GitHub releases
   ui/          theme, icons, popup menus, shared widgets, covers, long lists
 assets/        app icon, text and icon fonts and the scripts that make them
 scripts/       build the Linux and Windows releases

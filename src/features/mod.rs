@@ -13,3 +13,4 @@ pub mod profile;
 pub mod search;
 pub mod sidebar;
 pub mod track_menu;
+pub mod update;

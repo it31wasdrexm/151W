@@ -12,8 +12,9 @@ Releases are made by hand. Nothing is built automatically.
    ```
    The `.deb`, the `.tar.gz`, the Windows setup and the checksums appear in `dist/`.
 5. Install both and check them: login, sound, close button, tray.
-6. Create a release with the tag `v0.4.0` on the
-   [Releases](https://github.com/it31wasdrexm/151W/releases) page and attach the files.
+6. Create a release with the tag `v0.5.0` on the
+   [Releases](https://github.com/it31wasdrexm/151W/releases) page and attach the files,
+   **the `.sha256` files too**: without them the app does not update itself.
 
 A Linux build runs only on systems with the same or a newer glibc than the one it was built on,
 so build on the oldest system you want to support.

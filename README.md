@@ -27,6 +27,7 @@ player that runs in the background.
 - Pin any playlist, album or artist to the top of the sidebar from its right-click menu
 - Click an artist's name in any track list to open the artist
 - Keeps playing when the window is closed: control it from the tray icon
+- Updates itself: when a new release is out, press **Обновить** (**Update**) in Settings
 
 ## What you need
 
@@ -45,6 +46,7 @@ Download the app from the [Releases](https://github.com/it31wasdrexm/151W/releas
 - **Windows** (10 / 11, x64): run the `-setup.exe`. It does not ask for administrator rights.
 
 Settings, pins and the login stay on the computer when you remove or update the app.
+Newer versions are installed from Settings, without downloading the setup again.
 
 ## First start
 

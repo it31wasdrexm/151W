@@ -1,7 +1,16 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
-  <!-- Иконка 151W: белые наушники на чёрном фоне. -->
+  <!-- Иконка 151W: белый котик в наушниках на чёрном фоне. Рисует assets/build-app-icon.py. -->
   <rect width="1024" height="1024" rx="224" fill="#000"/>
-  <path d="M232 600V512a280 280 0 0 1 560 0v88" fill="none" stroke="#fff" stroke-width="64" stroke-linecap="round"/>
-  <rect x="200" y="560" width="160" height="248" rx="64" fill="#fff"/>
-  <rect x="664" y="560" width="160" height="248" rx="64" fill="#fff"/>
+  <polygon points="302,560 318,272 468,440" fill="#fff" stroke="#fff" stroke-width="44" stroke-linejoin="round"/>
+  <polygon points="722,560 706,272 556,440" fill="#fff" stroke="#fff" stroke-width="44" stroke-linejoin="round"/>
+  <ellipse cx="512" cy="602" rx="236" ry="206" fill="#fff"/>
+  <ellipse cx="440" cy="612" rx="25" ry="33" fill="#000"/>
+  <ellipse cx="584" cy="612" rx="25" ry="33" fill="#000"/>
+  <polygon points="488,672 536,672 512,700" fill="#000"/>
+  <path d="M270 572A246 246 0 0 1 754 572" fill="none" stroke="#000" stroke-width="90" stroke-linecap="round"/>
+  <path d="M270 572A246 246 0 0 1 754 572" fill="none" stroke="#fff" stroke-width="46" stroke-linecap="round"/>
+  <rect x="192" y="536" width="148" height="228" rx="70" fill="#000"/>
+  <rect x="214" y="558" width="104" height="184" rx="48" fill="#fff"/>
+  <rect x="684" y="536" width="148" height="228" rx="70" fill="#000"/>
+  <rect x="706" y="558" width="104" height="184" rx="48" fill="#fff"/>
 </svg>

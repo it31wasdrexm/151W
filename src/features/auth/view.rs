@@ -5,6 +5,7 @@ use iced::widget::{center, column, container, row, text, text_input};
 
 use super::Message;
 use crate::app::{App, Message as AppMessage};
+use crate::features::update;
 use crate::i18n::tr;
 use crate::soloist;
 use crate::spotify::auth::REDIRECT_URI;
@@ -36,6 +37,7 @@ pub fn view(app: &App) -> Element<'_> {
         language(app),
         spotify_keys(app),
         soloist_keys(app),
+        section(update::view(app)),
         buttons(app),
     ]
     .spacing(16)
