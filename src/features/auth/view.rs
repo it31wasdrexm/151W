@@ -1,22 +1,21 @@
-//! Экран с ключами: он же вход и настройки.
+//! Экран входа и раздел настроек с ключами.
 
 use iced::Fill;
-use iced::widget::{center, column, container, row, text, text_input};
+use iced::widget::{Column, center, column, container, row, text_input};
 
 use super::Message;
 use crate::app::{App, Message as AppMessage};
-use crate::features::update;
+use crate::features::{settings, update};
 use crate::i18n::tr;
 use crate::soloist;
 use crate::spotify::auth::REDIRECT_URI;
-use crate::storage::settings::{Language, ThemeMode};
-use crate::ui::theme::{self, Tone};
-use crate::ui::widgets::{PAGE_PADDING, accent_button, chip, flat_button, hint, page, title};
-use crate::ui::{Element, widgets};
+use crate::ui::Element;
+use crate::ui::theme;
+use crate::ui::widgets::{PAGE_PADDING, accent_button, flat_button, heading, hint, page};
 
 const DASHBOARD_URL: &str = "https://developer.spotify.com/dashboard";
 const WIDTH: f32 = 600.0;
-const INPUT_RADIUS: f32 = 8.0;
+const INPUT_RADIUS: f32 = 14.0;
 
 pub fn view(app: &App) -> Element<'_> {
     if app.auth.is_restoring {
@@ -26,82 +25,43 @@ pub fn view(app: &App) -> Element<'_> {
         )))
         .into();
     }
-    let heading = if app.client.is_some() {
-        tr("Настройки", "Settings")
-    } else {
-        tr("Добро пожаловать в 151W", "Welcome to 151W")
-    };
     let form = column![
-        widgets::line(heading, 28, Tone::Text),
-        appearance(app),
-        language(app),
-        spotify_keys(app),
-        soloist_keys(app),
-        section(update::view(app)),
-        buttons(app),
+        heading(tr("Добро пожаловать в 151W", "Welcome to 151W"), 28),
+        settings::appearance(app),
+        account(app),
+        update::view(app),
     ]
     .spacing(16)
     .max_width(WIDTH);
     page(container(form).center_x(Fill).padding(PAGE_PADDING))
 }
 
-fn section<'a>(content: iced::widget::Column<'a, AppMessage>) -> Element<'a> {
-    container(content.spacing(12))
-        .padding(18)
-        .width(Fill)
-        .style(theme::surface)
+/// Ключи и вход: раздел настроек.
+pub fn account(app: &App) -> Element<'_> {
+    column![spotify_keys(app), soloist_keys(app), buttons(app)]
+        .spacing(16)
         .into()
 }
 
-fn appearance(app: &App) -> Element<'_> {
-    let choice = |label, mode| {
-        chip(
-            label,
-            app.settings.theme == mode,
-            AppMessage::SetTheme(mode),
-        )
-    };
-    section(column![
-        title(tr("Тема", "Theme")),
-        row![
-            choice(tr("Тёмная", "Dark"), ThemeMode::Dark),
-            choice(tr("Светлая", "Light"), ThemeMode::Light),
-        ]
-        .spacing(8),
-    ])
-}
-
-fn language(app: &App) -> Element<'_> {
-    let choice = |label, language| {
-        chip(
-            label,
-            app.settings.language == language,
-            AppMessage::SetLanguage(language),
-        )
-    };
-    section(column![
-        title(tr("Язык", "Language")),
-        row![
-            choice("Русский", Language::Russian),
-            choice("English", Language::English),
-        ]
-        .spacing(8),
-    ])
+fn section<'a>(name: &'a str, content: Column<'a, AppMessage>) -> Element<'a> {
+    settings::group(name, container(content.spacing(12)).padding(16))
 }
 
 fn spotify_keys(app: &App) -> Element<'_> {
-    section(column![
-        title("Spotify"),
-        hint(tr(
-            "Создай приложение в Spotify Dashboard и впиши его Client ID. Нужен Premium.",
-            "Create an app in the Spotify Dashboard and enter its Client ID. Premium is required."
-        )),
-        row![hint("Redirect URI:"), redirect_uri()]
-            .spacing(8)
-            .align_y(iced::Center),
-        field("Client ID", &app.auth.client_id, Message::ClientIdChanged),
-        link(tr("Открыть Dashboard", "Open Dashboard"), DASHBOARD_URL),
-    ])
+    section(
+        "Spotify",
+        column![
+            hint(tr(
+                "Создай приложение в Spotify Dashboard и впиши его Client ID. Нужен Premium.",
+                "Create an app in the Spotify Dashboard and enter its Client ID. Premium is required."
+            )),
+            row![hint("Redirect URI:"), redirect_uri()]
+                .spacing(8)
+                .align_y(iced::Center),
+            field("Client ID", &app.auth.client_id, Message::ClientIdChanged),
+            link(tr("Открыть Dashboard", "Open Dashboard"), DASHBOARD_URL),
+        ],
+    )
 }
 
 fn soloist_keys(app: &App) -> Element<'_> {
@@ -113,24 +73,26 @@ fn soloist_keys(app: &App) -> Element<'_> {
     } else {
         "Soloist API key"
     };
-    section(column![
-        title(tr("Плеер Soloist", "Soloist player")),
-        hint(tr(
-            "Плеер скачается сам с сайта Spotify, нужен только твой ключ. Пользуясь плеером, ты принимаешь условия Spotify.",
-            "The player downloads itself from the Spotify website, only your key is needed. By using it you accept the Spotify terms."
-        )),
-        field(
-            key_placeholder,
-            &app.auth.new_soloist_key,
-            Message::SoloistKeyChanged
-        )
-        .secure(true),
-        row![
-            link(tr("Получить ключ", "Get a key"), soloist::KEY_URL),
-            link(tr("Условия Spotify", "Spotify terms"), soloist::TERMS_URL),
-        ]
-        .spacing(8),
-    ])
+    section(
+        tr("Плеер Soloist", "Soloist player"),
+        column![
+            hint(tr(
+                "Плеер скачается сам с сайта Spotify, нужен только твой ключ. Пользуясь плеером, ты принимаешь условия Spotify.",
+                "The player downloads itself from the Spotify website, only your key is needed. By using it you accept the Spotify terms."
+            )),
+            field(
+                key_placeholder,
+                &app.auth.new_soloist_key,
+                Message::SoloistKeyChanged
+            )
+            .secure(true),
+            row![
+                link(tr("Получить ключ", "Get a key"), soloist::KEY_URL),
+                link(tr("Условия Spotify", "Spotify terms"), soloist::TERMS_URL),
+            ]
+            .spacing(8),
+        ],
+    )
 }
 
 fn buttons(app: &App) -> Element<'_> {
@@ -183,10 +145,5 @@ fn redirect_uri<'a>() -> Element<'a> {
 }
 
 fn link<'a>(label: &'a str, url: &str) -> Element<'a> {
-    let on_press = AppMessage::OpenUrl(url.to_owned());
-    iced::widget::button(text(label).size(14))
-        .padding([8, 14])
-        .style(theme::chip(false))
-        .on_press(on_press)
-        .into()
+    flat_button(label, Some(AppMessage::OpenUrl(url.to_owned())))
 }

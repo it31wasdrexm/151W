@@ -49,7 +49,7 @@ pub fn view<'a>(app: &'a App, menu: &'a State, window: Size) -> Element<'a> {
     ]
     .spacing(2);
     let mut items = Items::default()
-        .add_element(container(heading).padding([5, 10]), TITLE_HEIGHT)
+        .add_element(container(heading).padding([5, 12]), TITLE_HEIGHT)
         .add_divider()
         .add(
             Icon::Forward,
@@ -64,5 +64,12 @@ pub fn view<'a>(app: &'a App, menu: &'a State, window: Size) -> Element<'a> {
             Message::OpenUrl(url.clone()),
         );
     }
-    popup::view(items, menu.anchor, WIDTH, window, Message::CloseMenu)
+    popup::view(
+        items,
+        menu.anchor,
+        WIDTH,
+        window,
+        app.backdrop(),
+        Message::CloseMenu,
+    )
 }

@@ -3,26 +3,28 @@
 use std::collections::HashSet;
 use std::time::Duration;
 
-use iced::widget::{column, container, image, row, space, stack, text};
-use iced::{Center, Event, Fill, Size, Subscription, Task, Theme, event, window};
+use iced::widget::{column, container, image, row, stack, text};
+use iced::{Center, Event, Fill, Padding, Size, Subscription, Task, Theme, event, window};
 
 use crate::browser;
 use crate::features::likes::{self, Likes};
 use crate::features::{
-    artist, auth, entry_menu, home, library, pins, player, playlist, profile, search, sidebar,
-    track_menu, update,
+    artist, auth, entry_menu, home, library, pins, player, playlist, profile, search,
+    settings as settings_view, sidebar, track_menu, update,
 };
 use crate::i18n;
 use crate::instance::{self, Request};
 use crate::soloist::Command;
 use crate::spotify::models::{ArtistLink, Entry, Kind, Track};
 use crate::spotify::{self, Client};
-use crate::storage::settings::{self, Language, Settings, ThemeMode};
+use crate::storage::settings::{self, GlassMode, Language, Settings, ThemeMode};
 use crate::tray;
+use crate::ui::backdrop::Backdrop;
 use crate::ui::covers::{self, Covers};
 use crate::ui::icons::Icon;
+use crate::ui::tiles::tiles;
 use crate::ui::track_row;
-use crate::ui::widgets::icon_button;
+use crate::ui::widgets::{PAGE_PADDING, icon_button, round_button};
 use crate::ui::{Element, theme};
 
 const NOTICE_TIME: Duration = Duration::from_secs(6);
@@ -32,6 +34,16 @@ const QUIT_TIMEOUT: Duration = Duration::from_secs(5);
 const MAX_HISTORY: usize = 30;
 const WINDOW_SIZE: Size = Size::new(1100.0, 720.0);
 const MIN_WINDOW_SIZE: Size = Size::new(820.0, 520.0);
+/// Место между заголовком окна и панелями.
+const WINDOW_TOP: f32 = 10.0;
+const SIDEBAR_MARGIN: f32 = 12.0;
+/// Место между страницей и плеером, под плеером и по бокам от него.
+const PLAYER_GAP: f32 = 20.0;
+const PLAYER_BOTTOM: f32 = 18.0;
+const PLAYER_MAX_MARGIN: f32 = 86.0;
+const PLAYER_MIN_MARGIN: f32 = 24.0;
+/// Пока плеер шире этого, поля по бокам не сужаются.
+const PLAYER_MIN_WIDTH: f32 = 760.0;
 
 #[derive(Clone, PartialEq)]
 pub enum Route {
@@ -39,7 +51,6 @@ pub enum Route {
     Search,
     Tracks(playlist::Source),
     Artist(Entry),
-    Settings,
 }
 
 impl Route {
@@ -60,6 +71,13 @@ pub enum Menu {
     Profile,
 }
 
+/// То, что открывается поверх окна.
+#[derive(Clone)]
+pub enum Over {
+    Menu(Menu),
+    Settings(settings_view::Tab),
+}
+
 #[derive(Clone)]
 pub enum Message {
     Open(Route),
@@ -74,7 +92,12 @@ pub enum Message {
     Menu(track_menu::Message),
     OpenMenu(Menu),
     CloseMenu,
+    OpenSettings(settings_view::Tab),
+    CloseSettings,
+    /// Окно под меню или настройками снято и размыто.
+    BackdropReady(Over, Option<Backdrop>),
     SetTheme(ThemeMode),
+    SetGlass(GlassMode),
     SetLanguage(Language),
     WindowResized(Size),
     TogglePin(Entry),
@@ -115,6 +138,9 @@ pub struct App {
     pub artist: Option<artist::State>,
     pub player: player::State,
     pub menu: Option<Menu>,
+    settings_tab: Option<settings_view::Tab>,
+    /// Размытое окно под меню и настройками. Нужно, только пока они открыты.
+    backdrop: Option<Backdrop>,
     pub pins: Vec<Entry>,
     pub likes: Likes,
     pub update: update::State,
@@ -134,6 +160,7 @@ impl App {
         let settings = settings::load();
         // До трея: его меню пишется на этом языке.
         i18n::set(settings.language);
+        theme::set_glass(settings.glass);
         let (tray, tray_events) = tray::start();
         let mut app = App {
             window: None,
@@ -152,6 +179,8 @@ impl App {
             artist: None,
             player: player::State::default(),
             menu: None,
+            settings_tab: None,
+            backdrop: None,
             pins: crate::storage::pins::load(),
             likes: Likes::default(),
             update: update::State::default(),
@@ -196,15 +225,22 @@ impl App {
             Message::Artist(message) => artist::update(self, message),
             Message::Player(message) => player::update(self, message),
             Message::Menu(message) => track_menu::update(self, message),
-            Message::OpenMenu(menu) => {
-                self.menu = Some(menu);
-                Task::none()
-            }
+            Message::OpenMenu(menu) => self.open_menu(menu),
             Message::CloseMenu => {
                 self.menu = None;
                 Task::none()
             }
+            Message::OpenSettings(tab) => self.open_settings(tab),
+            Message::CloseSettings => {
+                self.settings_tab = None;
+                Task::none()
+            }
+            Message::BackdropReady(over, backdrop) => {
+                self.show_over(over, backdrop);
+                Task::none()
+            }
             Message::SetTheme(mode) => self.set_theme(mode),
+            Message::SetGlass(mode) => self.set_glass(mode),
             Message::SetLanguage(language) => self.set_language(language),
             Message::WindowResized(size) => {
                 self.window_size = size;
@@ -243,6 +279,9 @@ impl App {
             Message::Quit => self.quit(),
             Message::QuitTimedOut => iced::exit(),
         };
+        if self.menu.is_none() && self.settings_tab.is_none() {
+            self.backdrop = None;
+        }
         if self.window.is_none() || is_tick {
             return task;
         }
@@ -265,6 +304,15 @@ impl App {
     fn set_theme(&mut self, mode: ThemeMode) -> Task<Message> {
         self.settings.theme = mode;
         self.theme = theme::build(mode);
+        // На снимке осталась старая тема. Новый не сделать: на нём были бы сами настройки.
+        self.backdrop = None;
+        self.save_settings()
+    }
+
+    fn set_glass(&mut self, mode: GlassMode) -> Task<Message> {
+        self.settings.glass = mode;
+        theme::set_glass(mode);
+        self.backdrop = None;
         self.save_settings()
     }
 
@@ -279,6 +327,60 @@ impl App {
             Ok(()) => Task::none(),
             Err(error) => self.notify(error.to_string()),
         }
+    }
+
+    pub fn open_menu(&mut self, menu: Menu) -> Task<Message> {
+        self.open_over(Over::Menu(menu))
+    }
+
+    pub fn open_settings(&mut self, tab: settings_view::Tab) -> Task<Message> {
+        let check = update::check_once(self);
+        // Настройки открывают из меню: окно под ним уже размыто.
+        let open = if self.menu.is_some() || self.settings_tab.is_some() {
+            let backdrop = self.backdrop.take();
+            self.show_over(Over::Settings(tab), backdrop);
+            Task::none()
+        } else {
+            self.open_over(Over::Settings(tab))
+        };
+        Task::batch([check, open])
+    }
+
+    /// Сначала снимаем и размываем окно, потом показываем поверх него `over`.
+    fn open_over(&mut self, over: Over) -> Task<Message> {
+        let id = match (self.window, self.settings.glass) {
+            (Some(id), GlassMode::Regular) => id,
+            _ => {
+                self.show_over(over, None);
+                return Task::none();
+            }
+        };
+        window::screenshot(id).then(move |screenshot| {
+            let over = over.clone();
+            Task::future(async move {
+                let blur = tokio::task::spawn_blocking(move || Backdrop::new(&screenshot));
+                Message::BackdropReady(over, blur.await.ok().flatten())
+            })
+        })
+    }
+
+    fn show_over(&mut self, over: Over, backdrop: Option<Backdrop>) {
+        // Пока окно снималось, его могли закрыть, а из аккаунта — выйти.
+        if self.window.is_none() || self.client.is_none() {
+            return;
+        }
+        self.backdrop = backdrop;
+        match over {
+            Over::Menu(menu) => self.menu = Some(menu),
+            Over::Settings(tab) => {
+                self.menu = None;
+                self.settings_tab = Some(tab);
+            }
+        }
+    }
+
+    pub fn backdrop(&self) -> Option<&Backdrop> {
+        self.backdrop.as_ref()
     }
 
     pub fn open(&mut self, route: Route) -> Task<Message> {
@@ -310,7 +412,6 @@ impl App {
         match self.route.clone() {
             Route::Tracks(source) => playlist::open(self, source),
             Route::Artist(entry) => artist::open(self, entry),
-            Route::Settings => update::check_once(self),
             Route::Home | Route::Search => Task::none(),
         }
     }
@@ -322,6 +423,7 @@ impl App {
         self.tracks = None;
         self.artist = None;
         self.menu = None;
+        self.settings_tab = None;
         self.search = search::State::default();
         self.likes = Likes::default();
     }
@@ -376,6 +478,7 @@ impl App {
             return self.quit();
         }
         self.menu = None;
+        self.settings_tab = None;
         self.free_pages();
         self.window.take().map_or_else(Task::none, window::close)
     }
@@ -437,7 +540,6 @@ impl App {
                     page.wanted_covers(&mut wanted);
                 }
             }
-            Route::Settings => {}
         }
         wanted
     }
@@ -456,11 +558,7 @@ impl App {
     }
 
     pub fn view(&self, _: window::Id) -> Element<'_> {
-        container(self.content())
-            .width(Fill)
-            .height(Fill)
-            .style(theme::background)
-            .into()
+        stack![tiles(theme::background), self.content()].into()
     }
 
     fn content(&self) -> Element<'_> {
@@ -472,40 +570,65 @@ impl App {
             Route::Search => search::view(self),
             Route::Tracks(_) => self.tracks.as_ref().map_or_else(empty, |p| p.view(self)),
             Route::Artist(_) => self.artist.as_ref().map_or_else(empty, |p| p.view(self)),
-            Route::Settings => auth::view(self),
         };
-        let content = column![self.top_bar(), page].width(Fill).height(Fill);
-        let window = column![
-            row![sidebar::view(self), content].height(Fill),
-            self.notice_view(),
-            container(space())
-                .width(Fill)
-                .height(1)
-                .style(theme::divider),
-            player::view(self),
-        ];
-        // Окно всегда внутри stack: иначе при открытии меню списки теряют прокрутку.
-        let menu = self.menu.as_ref().map(|menu| match menu {
-            Menu::Track(menu) => track_menu::view(self, menu, self.window_size),
-            Menu::Entry(menu) => entry_menu::view(self, menu, self.window_size),
-            Menu::Profile => profile::menu(self.window_size),
+        // Страница кончается выше плеера, поэтому список под него никогда не заходит.
+        let content = column![self.top_bar(), page, self.notice_view(), self.player_bar()]
+            .width(Fill)
+            .height(Fill);
+        let sidebar = container(sidebar::view(self)).padding(Padding {
+            top: WINDOW_TOP,
+            right: 0.0,
+            bottom: SIDEBAR_MARGIN,
+            left: SIDEBAR_MARGIN,
         });
-        stack![window].extend(menu).into()
+        let window = row![sidebar, content];
+        let size = self.window_size;
+        let menu = self.menu.as_ref().map(|menu| match menu {
+            Menu::Track(menu) => track_menu::view(self, menu, size),
+            Menu::Entry(menu) => entry_menu::view(self, menu, size),
+            Menu::Profile => profile::menu(size, self.backdrop()),
+        });
+        let settings = self
+            .settings_tab
+            .map(|tab| settings_view::view(self, tab, size));
+        // Окно всегда внутри stack: иначе при открытии меню списки теряют прокрутку.
+        stack![window].extend(menu).extend(settings).into()
     }
 
     fn top_bar(&self) -> Element<'_> {
         let back = (!self.history.is_empty()).then_some(Message::Back);
         row![
-            profile::slot(icon_button(Icon::Back, back)),
+            profile::slot(round_button(Icon::Back, back)),
             container(search::input(&self.search)).center_x(Fill),
             profile::avatar(self),
         ]
+        .spacing(12)
         .align_y(Center)
-        .padding([10, 16])
+        .padding(
+            Padding {
+                top: WINDOW_TOP,
+                ..PAGE_PADDING
+            }
+            .bottom(0),
+        )
         .into()
     }
 
-    fn notice_view(&self) -> Element<'_> {
+    fn player_bar(&self) -> Element<'_> {
+        let content_width = self.window_size.width - SIDEBAR_MARGIN - sidebar::WIDTH;
+        let margin =
+            ((content_width - PLAYER_MIN_WIDTH) / 2.0).clamp(PLAYER_MIN_MARGIN, PLAYER_MAX_MARGIN);
+        container(player::view(self, content_width - margin * 2.0))
+            .padding(Padding {
+                top: PLAYER_GAP,
+                right: margin,
+                bottom: PLAYER_BOTTOM,
+                left: margin,
+            })
+            .into()
+    }
+
+    pub fn notice_view(&self) -> Element<'_> {
         let Some(notice) = &self.notice else {
             return empty();
         };
@@ -515,9 +638,9 @@ impl App {
             container(content)
                 .padding([4, 14])
                 .width(Fill)
-                .style(theme::surface),
+                .style(theme::group),
         )
-        .padding([6, 12])
+        .padding([6, 24])
         .into()
     }
 }

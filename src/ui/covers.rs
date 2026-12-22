@@ -25,25 +25,40 @@ const MAX_FILE_AGE: Duration = Duration::from_secs(30 * 24 * 60 * 60);
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Shape {
-    /// Квадрат 40 px в строке списка.
+    /// Квадрат в строке трека.
     Row,
-    /// Круг 40 px: артист в строке панели слева.
-    RowAvatar,
-    /// Квадрат 140 px на карточке.
+    /// Квадрат в строке панели слева.
+    Side,
+    /// Круг в строке панели слева: артист.
+    SideAvatar,
+    /// Квадрат на плитке быстрого доступа и в плеере.
+    Tile,
+    /// Круг на плитке быстрого доступа: артист.
+    TileAvatar,
+    /// Квадрат на карточке.
     Card,
-    /// Круг 140 px: артист.
-    Avatar,
-    /// Круг 32 px: аватар пользователя.
+    /// Круг на карточке: артист.
+    CardAvatar,
+    /// Квадрат в шапке страницы.
+    Header,
+    /// Круг в шапке страницы: артист.
+    HeaderAvatar,
+    /// Круг: аватар пользователя.
     Profile,
 }
 
 impl Shape {
-    const COUNT: usize = 5;
+    const COUNT: usize = 10;
     const ALL: [Shape; Shape::COUNT] = [
         Shape::Row,
-        Shape::RowAvatar,
+        Shape::Side,
+        Shape::SideAvatar,
+        Shape::Tile,
+        Shape::TileAvatar,
         Shape::Card,
-        Shape::Avatar,
+        Shape::CardAvatar,
+        Shape::Header,
+        Shape::HeaderAvatar,
         Shape::Profile,
     ];
 
@@ -53,31 +68,41 @@ impl Shape {
 
     pub fn size(self) -> u32 {
         match self {
-            Shape::Row | Shape::RowAvatar => 40,
-            Shape::Card | Shape::Avatar => 140,
-            Shape::Profile => 32,
+            Shape::Row => 38,
+            Shape::Side | Shape::SideAvatar => 34,
+            Shape::Tile | Shape::TileAvatar => 48,
+            Shape::Card | Shape::CardAvatar => 140,
+            Shape::Header | Shape::HeaderAvatar => 130,
+            Shape::Profile => 42,
         }
     }
 
-    /// Часть имени файла в кэше.
-    fn name(self) -> &'static str {
-        match self {
-            Shape::Row => "row",
-            Shape::RowAvatar => "row-avatar",
-            Shape::Card => "card",
-            Shape::Avatar => "avatar",
-            Shape::Profile => "profile",
-        }
+    fn is_round(self) -> bool {
+        matches!(
+            self,
+            Shape::SideAvatar
+                | Shape::TileAvatar
+                | Shape::CardAvatar
+                | Shape::HeaderAvatar
+                | Shape::Profile
+        )
     }
 
     pub fn radius(self) -> f32 {
         match self {
-            Shape::Row => 5.0,
-            Shape::RowAvatar => 20.0,
-            Shape::Card => 8.0,
-            Shape::Avatar => 70.0,
-            Shape::Profile => 16.0,
+            Shape::Row | Shape::Side => 10.0,
+            Shape::Tile => 14.0,
+            Shape::Card => 18.0,
+            Shape::Header => 26.0,
+            _ => self.size() as f32 / 2.0,
         }
+    }
+
+    /// Часть имени файла в кэше. Размер в имени нужен, чтобы после смены дизайна
+    /// не показать копию старого размера.
+    fn name(self) -> String {
+        let form = if self.is_round() { "round" } else { "square" };
+        format!("{form}-{}", self.size())
     }
 }
 
@@ -306,7 +331,7 @@ mod tests {
     #[test]
     fn avatar_is_round() {
         let mut picture = RgbaImage::from_pixel(140, 140, image::Rgba([9, 9, 9, 255]));
-        round_corners(&mut picture, Shape::Avatar.radius());
+        round_corners(&mut picture, Shape::CardAvatar.radius());
         assert_eq!(picture.get_pixel(0, 0).0[3], 0);
         assert_eq!(picture.get_pixel(70, 70).0[3], 255);
         assert_eq!(picture.get_pixel(70, 1).0[3], 255);

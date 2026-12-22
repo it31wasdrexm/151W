@@ -9,11 +9,11 @@ use crate::i18n::{format_tr, tr};
 use crate::soloist::Command;
 use crate::spotify::Error;
 use crate::spotify::models::{Entry, Track};
+use crate::ui::Element;
 use crate::ui::icons::Icon;
 use crate::ui::popup::{self, ITEM_HEIGHT, Items};
 use crate::ui::theme::{self, Tone};
 use crate::ui::widgets::line;
-use crate::ui::{Element, popup::view as popup_view};
 
 const WIDTH: f32 = 250.0;
 const MAX_PLAYLISTS_HEIGHT: f32 = 300.0;
@@ -45,12 +45,12 @@ pub struct State {
 pub fn update(app: &mut App, message: Message) -> Task<AppMessage> {
     match message {
         Message::Open(track, anchor) => {
-            app.menu = Some(Menu::Track(State {
+            let page = Page::Actions;
+            app.open_menu(Menu::Track(State {
                 track,
                 anchor,
-                page: Page::Actions,
-            }));
-            Task::none()
+                page,
+            }))
         }
         Message::ShowPage(page) => {
             if let Some(Menu::Track(menu)) = &mut app.menu {
@@ -114,7 +114,14 @@ pub fn view<'a>(app: &'a App, menu: &'a State, window: Size) -> Element<'a> {
         Page::Actions => actions(app, &menu.track),
         Page::Playlists => playlists(app, &menu.track),
     };
-    popup_view(items, menu.anchor, WIDTH, window, AppMessage::CloseMenu)
+    popup::view(
+        items,
+        menu.anchor,
+        WIDTH,
+        window,
+        app.backdrop(),
+        AppMessage::CloseMenu,
+    )
 }
 
 fn actions<'a>(app: &'a App, track: &'a Track) -> Items<'a> {
@@ -194,8 +201,8 @@ fn playlist_item<'a>(playlist: &'a Entry, track: &'a Track) -> Element<'a> {
     button(line(playlist.name.as_str(), 14, Tone::Text))
         .width(Fill)
         .height(popup::ITEM_HEIGHT)
-        .padding([9, 10])
-        .style(theme::flat(false))
+        .padding([9, 12])
+        .style(theme::item(false))
         .on_press_with(move || {
             AppMessage::Menu(Message::AddToPlaylist(playlist.clone(), track.clone()))
         })

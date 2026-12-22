@@ -14,7 +14,10 @@ use crate::ui::Element;
 use crate::ui::covers::{Key, Shape};
 use crate::ui::theme::Tone;
 use crate::ui::track_row::track_row;
-use crate::ui::widgets::{PAGE_PADDING, cards, cover, flat_button, hint, line, page, title};
+use crate::ui::widgets::{
+    PAGE_PADDING, cards, cover, flat_button, header_button, heading, hint, line, list_panel, page,
+    title,
+};
 
 #[derive(Clone)]
 pub enum Message {
@@ -211,10 +214,11 @@ impl State {
                 AppMessage::Player(player::Message::Play(request))
             })
         });
+        let tracks_panel = (!tracks.is_empty()).then(|| list_panel(column(rows)));
         let content = column![
             self.header(app),
             title(tr("Треки", "Tracks")),
-            column(rows),
+            tracks_panel,
             self.tracks.footer(
                 tr("Треков не нашлось", "No tracks found"),
                 Message::MoreTracks
@@ -238,26 +242,30 @@ impl State {
         });
         let open_url = self.artist.url.clone().map(AppMessage::OpenUrl);
         row![
-            cover(app.covers(), self.artist.cover.as_deref(), Shape::Avatar),
+            cover(
+                app.covers(),
+                self.artist.cover.as_deref(),
+                Shape::HeaderAvatar
+            ),
             column![
-                line(tr("Артист", "Artist"), 13, Tone::Muted),
-                line(self.artist.name.as_str(), 34, Tone::Text),
+                heading(self.artist.name.as_str(), 42),
+                line(tr("Артист", "Artist"), 14, Tone::Muted),
                 row![
                     play,
-                    flat_button(tr("Открыть в Spotify", "Open in Spotify"), open_url),
+                    header_button(tr("Открыть в Spotify", "Open in Spotify"), open_url),
                 ]
-                .spacing(12)
+                .spacing(10)
                 .align_y(Center),
             ]
-            .spacing(10),
+            .spacing(8),
         ]
-        .spacing(22)
+        .spacing(24)
         .align_y(Center)
         .into()
     }
 
     pub fn wanted_covers(&self, wanted: &mut HashSet<Key>) {
-        let header = [(self.artist.cover.as_ref(), Shape::Avatar)];
+        let header = [(self.artist.cover.as_ref(), Shape::HeaderAvatar)];
         let tracks = self.tracks.items.iter();
         let albums = self.albums.items.iter();
         let covers = header

@@ -14,7 +14,7 @@ from fontTools.pens.ttGlyphPen import TTGlyphPen
 GRID = 24
 SCALE = 40
 EM = GRID * SCALE
-STROKE = 1.8
+STROKE = 2
 FIRST_CODE = 0xE000
 
 
@@ -64,14 +64,23 @@ def rect(x1, y1, x2, y2):
     return solid((x1, y1), (x2, y1), (x2, y2), (x1, y2))
 
 
-def heart(scale):
+def curve(start, control1, control2, end, steps=10):
+    """Cubic Bezier curve without its last point."""
     points = []
-    for i in range(40):
-        t = 2 * math.pi * i / 40
-        x = 16 * math.sin(t) ** 3
-        y = 13 * math.cos(t) - 5 * math.cos(2 * t) - 2 * math.cos(3 * t) - math.cos(4 * t)
-        points.append((12 + x * scale, 11.4 - y * scale))
+    for i in range(steps):
+        t = i / steps
+        weights = ((1 - t) ** 3, 3 * t * (1 - t) ** 2, 3 * t**2 * (1 - t), t**3)
+        corners = (start, control1, control2, end)
+        points.append(tuple(sum(w * c[axis] for w, c in zip(weights, corners)) for axis in (0, 1)))
     return points
+
+
+HEART = (
+    curve((12, 21), (5, 16), (3, 12), (3, 8.5))
+    + curve((3, 8.5), (3, 3), (10, 2), (12, 7))
+    + curve((12, 7), (14, 2), (21, 3), (21, 8.5))
+    + curve((21, 8.5), (21, 12), (19, 16), (12, 21))
+)
 
 
 def gear():
@@ -87,29 +96,25 @@ def gear():
 
 
 REPEAT = (
-    line((17, 2.8), (20.2, 6), (17, 9.2))
-    + line((3.8, 11.5), (3.8, 9), (4.7, 6.9), (6.8, 6), (20.2, 6))
-    + line((7, 14.8), (3.8, 18), (7, 21.2))
-    + line((20.2, 12.5), (20.2, 15), (19.3, 17.1), (17.2, 18), (3.8, 18))
+    line((17, 3), (21, 7), (17, 11))
+    + line((3, 11), (3, 7), (21, 7))
+    + line((7, 21), (3, 17), (7, 13))
+    + line((21, 13), (21, 17), (3, 17))
 )
 
 ICONS = [
-    ("play", solid((7.5, 5), (19, 12), (7.5, 19))),
+    ("play", fill([(7, 4), (20, 12), (7, 20)]) + line((7, 4), (20, 12), (7, 20), (7, 4))),
     ("pause", rect(7, 5.5, 9.4, 18.5) + rect(14.6, 5.5, 17, 18.5)),
-    ("next", solid((5.5, 5.5), (15.5, 12), (5.5, 18.5)) + rect(17.4, 5.5, 18.6, 18.5)),
-    ("previous", solid((18.5, 5.5), (8.5, 12), (18.5, 18.5)) + rect(5.4, 5.5, 6.6, 18.5)),
+    ("next", line((6, 5), (16, 12), (6, 19), (6, 5)) + line((18, 5), (18, 19))),
+    ("previous", line((18, 5), (8, 12), (18, 19), (18, 5)) + line((6, 5), (6, 19))),
     (
         "shuffle",
-        line((3, 7), (6.8, 7), (15.6, 17), (21, 17))
-        + line((3, 17), (6.8, 17), (9.4, 14))
-        + line((13, 10), (15.6, 7), (21, 7))
-        + line((18, 4), (21, 7), (18, 10))
-        + line((18, 14), (21, 17), (18, 20)),
+        line((3, 7), (7, 7), (17, 17), (21, 17)) + line((3, 17), (7, 17), (17, 7), (21, 7)),
     ),
     ("repeat", REPEAT),
-    ("repeat_one", REPEAT + line((10.9, 10.4), (12.4, 9.6), (12.4, 14.4), width=1.7)),
-    ("heart", fill(heart(0.6))),
-    ("heart_outline", line(*heart(0.55), heart(0.55)[0])),
+    ("repeat_one", REPEAT + line((10.9, 10.6), (12.4, 9.8), (12.4, 14.2), width=1.7)),
+    ("heart", fill(HEART) + line(*HEART, HEART[0])),
+    ("heart_outline", line(*HEART, HEART[0])),
     (
         "queue",
         line((4, 6), (20, 6))
@@ -121,10 +126,10 @@ ICONS = [
     ("plus", line((12, 5), (12, 19)) + line((5, 12), (19, 12))),
     ("remove", ring(12, 12, 8.6) + line((8, 12), (16, 12))),
     ("dots", disc(5.5, 12, 1.8) + disc(12, 12, 1.8) + disc(18.5, 12, 1.8)),
-    ("search", ring(10.5, 10.5, 6.4) + line((15.3, 15.3), (20.3, 20.3))),
+    ("search", ring(11, 11, 7) + line((16, 16), (21, 21))),
     (
         "home",
-        line((3.5, 11.5), (12, 4), (20.5, 11.5)) + line((6, 9.8), (6, 20), (18, 20), (18, 9.8)),
+        line((3, 11), (12, 3), (21, 11), (21, 21), (3, 21), (3, 11)),
     ),
     ("back", line((15, 5), (8, 12), (15, 19))),
     ("forward", line((9, 5), (16, 12), (9, 19))),
@@ -132,9 +137,8 @@ ICONS = [
     ("settings", gear()),
     (
         "volume",
-        solid((4, 9.6), (7.2, 9.6), (11.5, 6), (11.5, 18), (7.2, 14.4), (4, 14.4))
-        + line(*arc(11.5, 12, 4.4, -45, 45, 8))
-        + line(*arc(11.5, 12, 8, -48, 48, 10)),
+        line((4, 9), (8, 9), (13, 5), (13, 19), (8, 15), (4, 15), (4, 9))
+        + line(*arc(14.4, 12, 4, -48, 48, 8)),
     ),
     (
         "open",

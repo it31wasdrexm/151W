@@ -1,19 +1,20 @@
 //! Вид поиска: поле ввода, вкладки и результаты.
 
 use iced::Fill;
-use iced::widget::{column, container, row, text_input};
+use iced::widget::{column, container, text_input};
 
 use super::{Message, State, Tab};
 use crate::app::{App, Message as AppMessage};
 use crate::features::{player, playlist};
 use crate::i18n::tr;
+use crate::ui::glass::glass;
 use crate::ui::icons::{self, Icon};
 use crate::ui::track_row::track_row;
-use crate::ui::widgets::{PAGE_PADDING, cards, chip, flat_button, hint, page};
+use crate::ui::widgets::{PAGE_PADDING, cards, flat_button, hint, list_panel, page, segments};
 use crate::ui::{Element, theme};
 
 const INPUT_WIDTH: f32 = 420.0;
-const INPUT_RADIUS: f32 = 20.0;
+const INPUT_HEIGHT: f32 = 44.0;
 
 pub fn input(state: &State) -> Element<'_> {
     let icon = text_input::Icon {
@@ -23,18 +24,20 @@ pub fn input(state: &State) -> Element<'_> {
         spacing: 10.0,
         side: text_input::Side::Left,
     };
-    text_input(
+    let input = text_input(
         tr("Что хочешь послушать?", "What do you want to hear?"),
         &state.text,
     )
     .icon(icon)
     .on_input(|text| AppMessage::Search(Message::TextChanged(text)))
     .on_submit(AppMessage::Search(Message::Submit))
-    .padding([10, 16])
+    .padding([12, 18])
     .size(14)
-    .style(theme::input(INPUT_RADIUS))
-    .width(INPUT_WIDTH)
-    .into()
+    .style(theme::bare_input);
+    let input = container(input)
+        .max_width(INPUT_WIDTH)
+        .center_y(INPUT_HEIGHT);
+    glass(input, INPUT_HEIGHT / 2.0).into()
 }
 
 pub fn view(app: &App) -> Element<'_> {
@@ -42,13 +45,17 @@ pub fn view(app: &App) -> Element<'_> {
     let results: Element<'_> = match state.tab {
         Tab::Tracks => {
             let tracks = &state.tracks.items;
-            column(tracks.iter().enumerate().map(|(index, track)| {
+            let rows = column(tracks.iter().enumerate().map(|(index, track)| {
                 track_row(app.track_context(), index + 1, track, move || {
                     let request = playlist::play_tracks(tracks, index);
                     AppMessage::Player(player::Message::Play(request))
                 })
-            }))
-            .into()
+            }));
+            if tracks.is_empty() {
+                rows.into()
+            } else {
+                list_panel(rows)
+            }
         }
         _ => cards(app.covers(), &state.entries().items),
     };
@@ -68,10 +75,8 @@ pub fn view(app: &App) -> Element<'_> {
 }
 
 fn tabs(state: &State) -> Element<'_> {
-    row(Tab::ALL.map(|tab| {
+    segments(Tab::ALL.map(|tab| {
         let choose = AppMessage::Search(Message::TabChosen(tab));
-        chip(tab.label(), tab == state.tab, choose)
+        (tab.label(), tab == state.tab, choose)
     }))
-    .spacing(8)
-    .into()
 }

@@ -5,6 +5,7 @@ use std::ops::Range;
 use iced::widget::scrollable;
 use iced::{Fill, Task};
 
+use super::row_heights::RowHeights;
 use super::rows::Rows;
 use super::{Element, theme};
 use crate::app::Message;
@@ -42,34 +43,31 @@ impl From<scrollable::Viewport> for Viewport {
 }
 
 impl Viewport {
-    pub fn visible_rows(&self, row_height: f32, count: usize) -> Range<usize> {
-        let first = (self.offset / row_height).floor() as usize;
-        let last = ((self.offset + self.height) / row_height).ceil() as usize;
-        let end = (last + OVERSCAN).min(count);
-        first.saturating_sub(OVERSCAN).min(end)..end
+    pub fn visible_rows(&self, heights: &RowHeights) -> Range<usize> {
+        let visible = heights.visible(self.offset, self.height);
+        let count = heights.count();
+        visible.start.saturating_sub(OVERSCAN)..(visible.end + OVERSCAN).min(count)
     }
 
     /// Больше строк одновременно не бывает. Зависит только от высоты окна.
-    fn capacity(&self, row_height: f32) -> usize {
-        (self.height / row_height).ceil() as usize + 1 + OVERSCAN * 2
+    fn capacity(&self, heights: &RowHeights) -> usize {
+        heights.capacity(self.height) + OVERSCAN * 2
     }
 }
 
 pub fn view<'a>(
     id: &'static str,
     viewport: Viewport,
-    row_height: f32,
-    count: usize,
+    heights: RowHeights,
     on_scroll: fn(Viewport) -> Message,
     row: impl Fn(usize) -> Element<'a>,
 ) -> Element<'a> {
-    let visible = viewport.visible_rows(row_height, count);
+    let visible = viewport.visible_rows(&heights);
     let rows = Rows {
         first: visible.start,
-        capacity: viewport.capacity(row_height),
+        capacity: viewport.capacity(&heights),
         rows: visible.map(row).collect(),
-        count,
-        row_height,
+        heights,
     };
     scrollable(rows)
         .id(id)
@@ -96,21 +94,23 @@ mod tests {
             offset: 1000.0,
             height: 500.0,
         };
-        assert_eq!(viewport.visible_rows(50.0, 1000), 19..31);
-        assert_eq!(viewport.visible_rows(50.0, 25), 19..25);
-        assert_eq!(viewport.visible_rows(50.0, 3), 3..3);
-        assert_eq!(viewport.visible_rows(50.0, 0), 0..0);
+        let rows = |count| RowHeights::uniform(count, 50.0);
+        assert_eq!(viewport.visible_rows(&rows(1000)), 19..31);
+        assert_eq!(viewport.visible_rows(&rows(25)), 19..25);
+        assert_eq!(viewport.visible_rows(&rows(3)), 2..3);
+        assert_eq!(viewport.visible_rows(&rows(0)), 0..0);
     }
 
     #[test]
     fn visible_rows_always_fit_into_capacity() {
+        let heights = RowHeights::with_headers(10_000, 54.0, 29.0, vec![0, 4, 40]);
         for step in 0..500 {
             let viewport = Viewport {
                 offset: step as f32 * 7.3,
                 height: 433.0,
             };
-            let rows = viewport.visible_rows(54.0, 10_000);
-            assert!(rows.len() <= viewport.capacity(54.0));
+            let rows = viewport.visible_rows(&heights);
+            assert!(rows.len() <= viewport.capacity(&heights));
         }
     }
 }

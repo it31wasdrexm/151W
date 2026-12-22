@@ -9,11 +9,11 @@ use super::playlist::{self, Source};
 use super::{entry_menu, sidebar};
 use crate::app::{App, Route};
 use crate::i18n::tr;
-use crate::spotify::models::Entry;
+use crate::spotify::models::{Entry, Kind};
 use crate::ui::covers::{Key, Shape};
 use crate::ui::theme::Tone;
 use crate::ui::widgets::{
-    PAGE_PADDING, cards, cover, entry_shape, hint, likes_cover, page, tile, title,
+    PAGE_PADDING, cards, cover, entry_shape, hint, likes_picture, page, tile, title,
 };
 use crate::ui::{Element, theme as style};
 
@@ -74,22 +74,29 @@ pub fn view(app: &App) -> Element<'_> {
     page(container(content.width(Fill)).padding(PAGE_PADDING))
 }
 
+fn tile_shape(entry: &Entry) -> Shape {
+    match entry.kind {
+        Kind::Artist => Shape::TileAvatar,
+        Kind::Album | Kind::Playlist => Shape::Tile,
+    }
+}
+
 /// Плитки сверху: любимые треки и закреплённое.
 fn quick_access(app: &App) -> Element<'_> {
     let liked = tile(
-        likes_cover(Shape::Row.size() as f32, Shape::Row.radius()),
+        likes_picture(Shape::Tile),
         playlist::liked_name(),
         Route::Tracks(Source::Liked),
     );
     let pins = pins(app).iter().map(|entry| {
-        let picture = cover(app.covers(), entry.cover.as_deref(), Shape::Row);
+        let picture = cover(app.covers(), entry.cover.as_deref(), tile_shape(entry));
         let tile = tile(picture, &entry.name, Route::for_entry(entry));
         entry_menu::on_right_click(tile, entry)
     });
-    row(std::iter::once(liked.into()).chain(pins))
-        .spacing(10)
+    row(std::iter::once(liked).chain(pins))
+        .spacing(12)
         .wrap()
-        .vertical_spacing(10)
+        .vertical_spacing(12)
         .into()
 }
 
@@ -99,7 +106,7 @@ pub fn wanted_covers(app: &App, wanted: &mut HashSet<Key>) {
         .into_iter()
         .chain(playlists)
         .map(|entry| (entry, entry_shape(entry)));
-    let pins = pins(app).iter().map(|entry| (entry, Shape::Row));
+    let pins = pins(app).iter().map(|entry| (entry, tile_shape(entry)));
     wanted.extend(cards.chain(pins).filter_map(|(entry, shape)| {
         Some(Key {
             url: entry.cover.clone()?,

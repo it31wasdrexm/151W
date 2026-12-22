@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
-"""Makes assets/text.ttf: Noto Sans with Latin, Greek and Cyrillic letters only.
+"""Makes assets/text.ttf and assets/text-bold.ttf: Noto Sans with Latin, Greek and Cyrillic only.
 
-Run: python3 assets/build-text-font.py path/to/NotoSans-Regular.ttf (needs fontTools).
+Needs fontTools. Run:
+  python3 assets/build-text-font.py path/to/NotoSans-Regular.ttf
+  python3 assets/build-text-font.py path/to/NotoSans-Bold.ttf
 
 Noto Sans carries a heavy hinting program, and iced runs it again for every line of text
 on every frame: that was a third of all CPU time while scrolling. Here the program is gone.
@@ -37,9 +39,12 @@ def add_empty_hinting(font):
     font["prep"].program.fromAssembly(["PUSHW[]", "511", "SCANCTRL[]", "PUSHB[]", "4", "SCANTYPE[]"])
 
 
-def rename(font):
+def rename(font, style):
     """Own name, so the installed Noto Sans is never picked instead."""
-    names = {1: FAMILY, 2: "Regular", 4: FAMILY, 6: FAMILY.replace(" ", "-")}
+    names = {1: FAMILY, 2: style, 4: FAMILY, 6: FAMILY.replace(" ", "-")}
+    if style != "Regular":
+        names[4] += f" {style}"
+        names[6] += f"-{style}"
     table = font["name"]
     table.names = [record for record in table.names if record.nameID in (0, 13, 14)]
     for name_id, text in names.items():
@@ -48,10 +53,11 @@ def rename(font):
 
 def main():
     font = TTFont(sys.argv[1])
+    is_bold = font["OS/2"].usWeightClass >= 700
     keep_letters(font)
     add_empty_hinting(font)
-    rename(font)
-    font.save(Path(__file__).with_name("text.ttf"))
+    rename(font, "Bold" if is_bold else "Regular")
+    font.save(Path(__file__).with_name("text-bold.ttf" if is_bold else "text.ttf"))
 
 
 if __name__ == "__main__":

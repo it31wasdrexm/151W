@@ -12,6 +12,7 @@ use crate::i18n::tr;
 use crate::spotify::models::{Entry, Page, Track};
 use crate::spotify::{Error, PlayRequest};
 use crate::ui::covers::{Key, Shape};
+use crate::ui::row_heights::RowHeights;
 use crate::ui::track_row;
 use crate::ui::virtual_list::{self, Viewport};
 
@@ -198,9 +199,12 @@ pub fn play_tracks(tracks: &[Track], first: usize) -> PlayRequest {
 }
 
 impl State {
+    fn heights(&self) -> RowHeights {
+        RowHeights::uniform(self.tracks.len(), track_row::HEIGHT)
+    }
+
     fn visible_rows(&self) -> std::ops::Range<usize> {
-        self.viewport
-            .visible_rows(track_row::HEIGHT, self.tracks.len())
+        self.viewport.visible_rows(&self.heights())
     }
 
     fn play_from(&self, index: usize) -> PlayRequest {
@@ -217,7 +221,7 @@ impl State {
         if let Source::Playlist(entry) | Source::Album(entry) = &self.source {
             wanted.extend(entry.cover.clone().map(|url| Key {
                 url,
-                shape: Shape::Card,
+                shape: Shape::Header,
             }));
         }
         let visible = &self.tracks[self.visible_rows()];

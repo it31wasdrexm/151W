@@ -1,54 +1,126 @@
 //! Тёмная и светлая темы. Весь внешний вид меняется здесь.
 
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use iced::theme::{Palette, Style};
 use iced::widget::{button, container, scrollable, slider, text::Style as TextStyle, text_input};
 use iced::{Border, Color, Degrees, Gradient, Theme, color, gradient};
 
-use crate::storage::settings::ThemeMode;
+use super::shadow::Shadow;
+use crate::storage::settings::{GlassMode, ThemeMode};
 
 struct Colors {
     background: Color,
-    /// Плитки, поля ввода, меню.
-    surface: Color,
-    hover: Color,
-    border: Color,
     text: Color,
     muted: Color,
     /// То, что сейчас нельзя нажать.
     faint: Color,
+    /// Заливка главных кнопок.
     accent: Color,
+    /// Текст и значки: на белом фоне сам акцент читается плохо.
+    accent_text: Color,
     on_accent: Color,
     danger: Color,
+    /// Строка под мышью. Этот и следующие цвета полупрозрачные: лежат поверх стекла.
+    hover: Color,
+    /// Открытая страница, выбранный вариант.
+    active: Color,
+    /// Группа настроек, поле ввода, переключатель.
+    group: Color,
+    line: Color,
+    /// Незаполненная часть ползунка.
+    rail: Color,
+    glass: Color,
+    glass_border: Color,
+    /// Блик сверху-слева и снизу-справа.
+    shine: (Color, Color),
+    /// Заливка поверх размытого окна.
+    glass_tint: Color,
+    shadow: Option<Shadow>,
 }
 
 const DARK: Colors = Colors {
     background: color!(0x000000),
-    surface: color!(0x141414),
-    hover: color!(0x232323),
-    border: color!(0x2a2a2a),
     text: color!(0xffffff),
-    muted: color!(0xa7a7a7),
+    muted: color!(0xb3b3b3),
     faint: color!(0x4d4d4d),
     accent: color!(0x8ea2ff),
+    accent_text: color!(0x8ea2ff),
     on_accent: color!(0x000000),
     danger: color!(0xff8080),
+    hover: color!(0xffffff, 0.12),
+    active: color!(0xffffff, 0.14),
+    group: color!(0xffffff, 0.07),
+    line: color!(0xffffff, 0.1),
+    rail: color!(0xffffff, 0.22),
+    // Белый 8% на чёрном: готовый непрозрачный цвет рисуется быстрее.
+    glass: color!(0x141414),
+    glass_border: color!(0x303030),
+    shine: (color!(0x686868), color!(0x393939)),
+    glass_tint: color!(0x1e1e22, 0.6),
+    // Тень на чёрном не видна.
+    shadow: None,
 };
 
 const LIGHT: Colors = Colors {
     background: color!(0xffffff),
-    surface: color!(0xf2f2f4),
-    hover: color!(0xe4e4e8),
-    border: color!(0xdcdce0),
-    text: color!(0x111113),
-    muted: color!(0x66666e),
-    faint: color!(0xb8b8be),
-    accent: color!(0x4a5fe0),
-    on_accent: color!(0xffffff),
+    text: color!(0x111111),
+    muted: color!(0x585858),
+    faint: color!(0xb8b8b8),
+    accent: color!(0x8ea2ff),
+    accent_text: color!(0x4a5fe0),
+    on_accent: color!(0x000000),
     danger: color!(0xc93030),
+    hover: color!(0x000000, 0.1),
+    active: color!(0x000000, 0.14),
+    group: color!(0x000000, 0.05),
+    line: color!(0x000000, 0.08),
+    rail: color!(0x000000, 0.22),
+    glass: color!(0xffffff),
+    glass_border: color!(0xebebeb),
+    shine: (color!(0xffffff), color!(0xf3f3f3)),
+    glass_tint: color!(0xffffff, 0.6),
+    shadow: Some(Shadow {
+        offset: 12.0,
+        blur: 34.0,
+        alpha: 0.14,
+    }),
 };
 
+/// Из чего рисуется стекло. Без бликов и тени — плоская панель с рамкой.
+pub struct GlassColors {
+    pub fill: Color,
+    pub border: Color,
+    pub shine: Option<(Color, Color)>,
+    pub shadow: Option<Shadow>,
+}
+
+/// Режим один на всё приложение, как язык: так его не нужно передавать в каждую панель.
+static IS_GLASS_ON: AtomicBool = AtomicBool::new(true);
+
+pub fn set_glass(mode: GlassMode) {
+    IS_GLASS_ON.store(mode == GlassMode::Regular, Ordering::Relaxed);
+}
+
+pub fn glass_colors(theme: &Theme) -> GlassColors {
+    let colors = colors(theme);
+    let is_on = IS_GLASS_ON.load(Ordering::Relaxed);
+    GlassColors {
+        fill: colors.glass,
+        border: colors.glass_border,
+        shine: is_on.then_some(colors.shine),
+        shadow: colors.shadow.filter(|_| is_on),
+    }
+}
+
+pub fn glass_tint(theme: &Theme) -> Color {
+    colors(theme).glass_tint
+}
+
 const LIKES_GRADIENT: (Color, Color) = (color!(0x4b2fd6), color!(0xa9c4ff));
-const RADIUS: f32 = 8.0;
+/// Строка панели слева, пункт меню.
+const ITEM_RADIUS: f32 = 16.0;
+const GROUP_RADIUS: f32 = 22.0;
 const PILL: f32 = 100.0;
 const SCROLLBAR_WIDTH: f32 = 6.0;
 
@@ -93,7 +165,7 @@ pub fn text(tone: Tone) -> impl Fn(&Theme) -> TextStyle {
             color: Some(match tone {
                 Tone::Text => colors.text,
                 Tone::Muted => colors.muted,
-                Tone::Accent => colors.accent,
+                Tone::Accent => colors.accent_text,
                 Tone::White => Color::WHITE,
             }),
         }
@@ -118,45 +190,65 @@ pub fn window(theme: &Theme) -> Style {
 
 /// Светлый фон поверх чёрной основы. Тёмной теме он не нужен: лишняя заливка
 /// замедляет прокрутку.
-pub fn background(theme: &Theme) -> container::Style {
-    container::Style {
-        background: is_light(theme).then(|| LIGHT.background.into()),
-        ..container::Style::default()
+pub fn background(theme: &Theme) -> Color {
+    if is_light(theme) {
+        LIGHT.background
+    } else {
+        Color::TRANSPARENT
     }
 }
 
-/// Карточка настроек, строка уведомления.
-pub fn surface(theme: &Theme) -> container::Style {
+/// Группа строк в настройках, строка уведомления.
+pub fn group(theme: &Theme) -> container::Style {
     container::Style::default()
-        .background(colors(theme).surface)
-        .border(rounded(RADIUS))
+        .background(colors(theme).group)
+        .border(rounded(GROUP_RADIUS))
 }
 
-pub fn popup(theme: &Theme) -> container::Style {
-    let colors = colors(theme);
-    container::Style::default()
-        .background(colors.surface)
-        .border(Border {
-            color: colors.border,
-            width: 1.0,
-            radius: RADIUS.into(),
-        })
+/// Панель разделов внутри настроек: цвета самого окна.
+pub fn inset(radius: f32) -> impl Fn(&Theme) -> container::Style {
+    move |theme| {
+        container::Style::default()
+            .background(colors(theme).background)
+            .border(rounded(radius))
+    }
 }
 
-/// Тонкая линия между частями окна.
+/// Дорожка переключателя.
+pub fn segments(theme: &Theme) -> container::Style {
+    container::Style::default()
+        .background(colors(theme).group)
+        .border(rounded(PILL))
+}
+
+/// Затемнение окна под настройками. На белом хватает слабого.
+pub fn dim(theme: &Theme) -> Color {
+    Color::BLACK.scale_alpha(if is_light(theme) { 0.2 } else { 0.45 })
+}
+
+/// Светлое кольцо вокруг аватара.
+pub fn avatar_ring(theme: &Theme) -> container::Style {
+    container::Style::default().border(Border {
+        color: if is_light(theme) {
+            Color::WHITE
+        } else {
+            colors(theme).text.scale_alpha(0.45)
+        },
+        width: 2.0,
+        radius: PILL.into(),
+    })
+}
+
+/// Тонкая линия между пунктами.
 pub fn divider(theme: &Theme) -> container::Style {
-    container::Style::default().background(colors(theme).surface)
-}
-
-pub fn menu_divider(theme: &Theme) -> container::Style {
-    container::Style::default().background(colors(theme).border)
+    container::Style::default().background(colors(theme).line)
 }
 
 /// Пустое место вместо незагруженной обложки.
 pub fn placeholder(radius: f32) -> impl Fn(&Theme) -> container::Style {
     move |theme| {
         container::Style::default()
-            .background(colors(theme).hover)
+            .background(colors(theme).active)
             .border(rounded(radius))
     }
 }
@@ -179,20 +271,36 @@ fn is_hovered(status: button::Status) -> bool {
 }
 
 /// Незаметная кнопка: строка списка, карточка, пункт меню.
-pub fn flat(is_active: bool) -> impl Fn(&Theme, button::Status) -> button::Style {
+pub fn flat(is_active: bool, radius: f32) -> impl Fn(&Theme, button::Status) -> button::Style {
     move |theme, status| {
         let colors = colors(theme);
-        let background = if is_hovered(status) {
-            Some(colors.hover)
+        let background = if is_active {
+            Some(colors.active)
         } else {
-            is_active.then_some(colors.surface)
+            is_hovered(status).then_some(colors.hover)
         };
         button::Style {
             background: background.map(Into::into),
-            text_color: colors.text,
-            border: rounded(RADIUS),
+            text_color: match status {
+                button::Status::Disabled => colors.faint,
+                _ => colors.text,
+            },
+            border: rounded(radius),
             ..button::Style::default()
         }
+    }
+}
+
+/// Пункт меню и строка панели слева.
+pub fn item(is_active: bool) -> impl Fn(&Theme, button::Status) -> button::Style {
+    flat(is_active, ITEM_RADIUS)
+}
+
+/// Содержимое карточки: стекло под ней рисует `Glass`.
+pub fn bare(theme: &Theme, _: button::Status) -> button::Style {
+    button::Style {
+        text_color: colors(theme).text,
+        ..button::Style::default()
     }
 }
 
@@ -209,21 +317,27 @@ pub fn link(theme: &Theme, status: button::Status) -> button::Style {
     }
 }
 
-/// Плитка и второстепенная кнопка: видны и без мыши.
-pub fn tile(theme: &Theme, status: button::Status) -> button::Style {
+/// Второстепенная кнопка с рамкой.
+pub fn outlined(theme: &Theme, status: button::Status) -> button::Style {
     let colors = colors(theme);
-    let background = if is_hovered(status) {
-        colors.hover
-    } else {
-        colors.surface
-    };
     button::Style {
-        background: Some(background.into()),
+        background: Some(
+            if is_hovered(status) {
+                colors.active
+            } else {
+                colors.group
+            }
+            .into(),
+        ),
         text_color: match status {
             button::Status::Disabled => colors.faint,
             _ => colors.text,
         },
-        border: rounded(RADIUS),
+        border: Border {
+            color: colors.active,
+            width: 1.0,
+            radius: PILL.into(),
+        },
         ..button::Style::default()
     }
 }
@@ -235,29 +349,27 @@ pub fn icon(is_active: bool) -> impl Fn(&Theme, button::Status) -> button::Style
         button::Style {
             text_color: match status {
                 button::Status::Disabled => colors.faint,
-                _ if is_active => colors.accent,
-                button::Status::Active => colors.muted,
-                button::Status::Hovered | button::Status::Pressed => colors.text,
+                _ if is_active => colors.accent_text,
+                button::Status::Active => colors.text,
+                button::Status::Hovered | button::Status::Pressed => colors.muted,
             },
             ..button::Style::default()
         }
     }
 }
 
-/// Переключатель: вкладка поиска, выбор темы.
-pub fn chip(is_active: bool) -> impl Fn(&Theme, button::Status) -> button::Style {
+/// Вариант переключателя: вкладка поиска, выбор темы.
+pub fn segment(is_active: bool) -> impl Fn(&Theme, button::Status) -> button::Style {
     move |theme, status| {
         let colors = colors(theme);
-        let (background, text_color) = if is_active {
-            (colors.text, colors.background)
-        } else if is_hovered(status) {
-            (colors.border, colors.text)
+        let background = if is_active {
+            Some(colors.rail)
         } else {
-            (colors.hover, colors.text)
+            is_hovered(status).then_some(colors.group)
         };
         button::Style {
-            background: Some(background.into()),
-            text_color,
+            background: background.map(Into::into),
+            text_color: colors.text,
             border: rounded(PILL),
             ..button::Style::default()
         }
@@ -272,7 +384,7 @@ pub fn accent(theme: &Theme, status: button::Status) -> button::Style {
         button::Status::Hovered | button::Status::Pressed => {
             (colors.accent.scale_alpha(0.85), colors.on_accent)
         }
-        button::Status::Disabled => (colors.hover, colors.faint),
+        button::Status::Disabled => (colors.active, colors.faint),
     };
     button::Style {
         background: Some(background.into()),
@@ -298,19 +410,16 @@ pub fn play(theme: &Theme, status: button::Status) -> button::Style {
     }
 }
 
-/// Аватар справа сверху.
-pub fn avatar(theme: &Theme, status: button::Status) -> button::Style {
+/// Поле поиска: стекло вокруг него рисует `Glass`.
+pub fn bare_input(theme: &Theme, _: text_input::Status) -> text_input::Style {
     let colors = colors(theme);
-    let background = if is_hovered(status) {
-        colors.hover
-    } else {
-        colors.surface
-    };
-    button::Style {
-        background: Some(background.into()),
-        text_color: colors.text,
-        border: rounded(PILL),
-        ..button::Style::default()
+    text_input::Style {
+        background: Color::TRANSPARENT.into(),
+        border: Border::default(),
+        icon: colors.text,
+        placeholder: colors.muted,
+        value: colors.text,
+        selection: colors.accent.scale_alpha(0.4),
     }
 }
 
@@ -319,11 +428,11 @@ pub fn input(radius: f32) -> impl Fn(&Theme, text_input::Status) -> text_input::
         let colors = colors(theme);
         let border = match status {
             text_input::Status::Focused { .. } => colors.muted,
-            text_input::Status::Hovered => colors.faint,
-            text_input::Status::Active | text_input::Status::Disabled => colors.border,
+            text_input::Status::Hovered => colors.rail,
+            text_input::Status::Active | text_input::Status::Disabled => colors.line,
         };
         text_input::Style {
-            background: colors.surface.into(),
+            background: colors.group.into(),
             border: Border {
                 color: border,
                 width: 1.0,
@@ -341,13 +450,13 @@ pub fn rail(theme: &Theme, status: slider::Status) -> slider::Style {
     let colors = colors(theme);
     let (filled, handle_radius) = match status {
         slider::Status::Active => (colors.text, 0.0),
-        slider::Status::Hovered | slider::Status::Dragged => (colors.accent, 6.0),
+        slider::Status::Hovered | slider::Status::Dragged => (colors.accent_text, 6.0),
     };
     slider::Style {
         rail: slider::Rail {
-            backgrounds: (filled.into(), colors.border.into()),
-            width: 4.0,
-            border: rounded(2.0),
+            backgrounds: (filled.into(), colors.rail.into()),
+            width: 5.0,
+            border: rounded(2.5),
         },
         handle: slider::Handle {
             shape: slider::HandleShape::Circle {
@@ -379,7 +488,7 @@ pub fn scroll(theme: &Theme, status: scrollable::Status) -> scrollable::Style {
         background: None,
         border: Border::default(),
         scroller: scrollable::Scroller {
-            background: if is_used { colors.faint } else { colors.border }.into(),
+            background: if is_used { colors.faint } else { colors.rail }.into(),
             border: rounded(SCROLLBAR_WIDTH / 2.0),
         },
     };

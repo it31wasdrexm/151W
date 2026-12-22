@@ -9,17 +9,16 @@ use iced::advanced::{Clipboard, Layout, Shell, layout, mouse, overlay, renderer}
 use iced::{Event, Fill, Length, Point, Rectangle, Renderer, Size, Theme, Vector};
 
 use super::Element;
+use super::row_heights::RowHeights;
 use crate::app::Message;
 
 pub struct Rows<'a> {
     pub rows: Vec<Element<'a>>,
     /// Номер первой строки из `rows`.
     pub first: usize,
-    /// Сколько строк во всём списке.
-    pub count: usize,
     /// Сколько строк помещается на экран. Не меньше, чем `rows.len()`.
     pub capacity: usize,
-    pub row_height: f32,
+    pub heights: RowHeights,
 }
 
 impl<'a> Rows<'a> {
@@ -48,7 +47,7 @@ impl Widget<Message, Theme, Renderer> for Rows<'_> {
     }
 
     fn size(&self) -> Size<Length> {
-        Size::new(Fill, Length::Fixed(self.count as f32 * self.row_height))
+        Size::new(Fill, Length::Fixed(self.heights.total()))
     }
 
     fn layout(
@@ -58,16 +57,16 @@ impl Widget<Message, Theme, Renderer> for Rows<'_> {
         limits: &layout::Limits,
     ) -> layout::Node {
         let width = limits.max().width;
-        let row_limits = layout::Limits::new(Size::ZERO, Size::new(width, self.row_height));
-        let (first, capacity, height) = (self.first, self.capacity, self.row_height);
+        let (first, capacity, heights) = (self.first, self.capacity, &self.heights);
         let rows = self.rows.iter_mut().zip(first..).map(|(row, number)| {
             let cell = &mut tree.children[number % capacity];
+            let limits = Size::new(width, heights.height(number));
             row.as_widget_mut()
-                .layout(cell, renderer, &row_limits)
-                .move_to(Point::new(0.0, number as f32 * height))
+                .layout(cell, renderer, &layout::Limits::new(Size::ZERO, limits))
+                .move_to(Point::new(0.0, heights.offset(number)))
         });
         let nodes = rows.collect();
-        layout::Node::with_children(Size::new(width, self.count as f32 * height), nodes)
+        layout::Node::with_children(Size::new(width, self.heights.total()), nodes)
     }
 
     fn draw(

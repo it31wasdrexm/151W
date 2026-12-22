@@ -38,6 +38,7 @@ fn main() -> iced::Result {
         .style(|_, theme| ui::theme::window(theme))
         .subscription(App::subscription)
         .font(ui::FONT_BYTES)
+        .font(ui::BOLD_FONT_BYTES)
         .font(ui::icons::FONT_BYTES)
         .default_font(ui::FONT)
         .executor::<SmallRuntime>()

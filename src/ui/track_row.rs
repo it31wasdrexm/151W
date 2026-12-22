@@ -1,7 +1,7 @@
 //! Строка трека: номер, обложка, название, лайк, длительность и меню.
 
 use iced::widget::{button, column, container, row, text};
-use iced::{Center, Fill, Size, mouse};
+use iced::{Center, Fill, Right, Size, mouse};
 
 use super::covers::{Covers, Shape};
 use super::hover_cell::hover_cell;
@@ -15,8 +15,13 @@ use crate::features::likes::Likes;
 use crate::features::{player, track_menu};
 use crate::spotify::models::Track;
 
-pub const HEIGHT: f32 = 54.0;
-const NUMBER_WIDTH: f32 = 46.0;
+pub const HEIGHT: f32 = 50.0;
+const RADIUS: f32 = 18.0;
+const NUMBER_WIDTH: f32 = 30.0;
+const TIME_WIDTH: f32 = 42.0;
+const GAP: f32 = 14.0;
+/// Четыре цифры в узкое место помещаются только мелким шрифтом.
+const FIRST_LONG_NUMBER: usize = 1000;
 
 /// Что нужно знать строке о приложении.
 #[derive(Clone, Copy)]
@@ -44,7 +49,11 @@ pub fn track_row<'a>(
     let number: Element<'a> = if is_playing {
         toned(Icon::Volume, 16, Tone::Accent).into()
     } else {
-        text(number).size(14).style(theme::text(number_tone)).into()
+        let size = if number < FIRST_LONG_NUMBER { 14 } else { 11 };
+        text(number)
+            .size(size)
+            .style(theme::text(number_tone))
+            .into()
     };
     let names = column![
         line(track.name.as_str(), 14, name_tone),
@@ -52,26 +61,28 @@ pub fn track_row<'a>(
     ]
     .spacing(2);
     let open_menu = |point| Message::Menu(track_menu::Message::Open(track.clone(), point));
-    let dots = container(toned(Icon::Dots, 18, Tone::Muted)).padding(9);
+    let dots = container(toned(Icon::Dots, 22, Tone::Text)).padding([9, 0]);
+    let time = text(clock(track.duration_ms))
+        .size(14)
+        .style(theme::text(Tone::Muted));
 
-    let content = row![
-        number_or_play(number, is_playing),
+    let details = row![
         cover(context.covers, track.cover.as_deref(), Shape::Row),
         names,
         like_button(context.likes, track),
-        text(clock(track.duration_ms))
-            .size(13)
-            .style(theme::text(Tone::Muted)),
+        container(time).width(TIME_WIDTH).align_x(Right),
         menu_area(dots, mouse::Button::Left, open_menu),
     ]
-    .spacing(12)
-    .height(Fill)
+    .spacing(GAP)
     .align_y(Center);
+    let content = row![number_or_play(number, is_playing), details]
+        .height(Fill)
+        .align_y(Center);
     let row = button(content)
         .width(Fill)
         .height(HEIGHT)
-        .padding(0)
-        .style(theme::flat(false))
+        .padding([0, 14])
+        .style(theme::flat(false, RADIUS))
         .on_press_with(move || {
             // Нажатие на текущий трек ставит его на паузу, а не начинает сначала.
             if is_current {
@@ -86,7 +97,7 @@ pub fn track_row<'a>(
 
 fn number_or_play<'a>(number: Element<'a>, is_playing: bool) -> Element<'a> {
     let icon = if is_playing { Icon::Pause } else { Icon::Play };
-    let cell = |content| container(content).center_x(NUMBER_WIDTH).center_y(HEIGHT);
+    let cell = |content| container(content).width(NUMBER_WIDTH).center_y(HEIGHT);
     let play: Element<'a> = toned(icon, 18, Tone::Text).into();
     hover_cell(cell(number), cell(play), Size::new(NUMBER_WIDTH, HEIGHT))
 }

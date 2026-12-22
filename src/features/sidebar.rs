@@ -2,7 +2,7 @@
 
 use std::collections::HashSet;
 
-use iced::widget::{button, column, container, row, space};
+use iced::widget::{button, column, container, row};
 use iced::{Bottom, Center, Fill, Task};
 
 use super::entry_menu;
@@ -11,16 +11,21 @@ use crate::app::{App, Message as AppMessage, Route};
 use crate::i18n::tr;
 use crate::spotify::models::{Entry, Kind};
 use crate::ui::covers::{Covers, Key, Shape};
+use crate::ui::glass::glass;
 use crate::ui::icons::{Icon, toned};
+use crate::ui::row_heights::RowHeights;
 use crate::ui::theme::Tone;
 use crate::ui::virtual_list::{self, Viewport};
 use crate::ui::widgets::{cover, line, subtitle};
 use crate::ui::{Element, theme};
 
-const WIDTH: f32 = 260.0;
-const NAV_HEIGHT: f32 = 42.0;
-/// Строка с обложкой. Заголовки той же высоты: так над ними остаётся место.
-const ROW_HEIGHT: f32 = 54.0;
+pub const WIDTH: f32 = 220.0;
+const PADDING: f32 = 12.0;
+const RADIUS: f32 = 28.0;
+const GAP: f32 = 3.0;
+const NAV_HEIGHT: f32 = 30.0;
+const LINK_HEIGHT: f32 = 46.0;
+const HEADER_HEIGHT: f32 = 30.0;
 const LIST_ID: &str = "sidebar";
 
 #[derive(Clone)]
@@ -57,31 +62,30 @@ pub fn view(app: &App) -> Element<'_> {
     let list = virtual_list::view(
         LIST_ID,
         app.sidebar.viewport,
-        ROW_HEIGHT,
-        rows.len(),
+        heights(&rows),
         |viewport| AppMessage::Sidebar(Message::Scrolled(viewport)),
         |index| row_view(app.covers(), &rows[index], current),
     );
     let nav = column![
         nav_link(Icon::Home, tr("Главная", "Home"), Route::Home, &app.route),
         nav_link(
-            Icon::Heart,
+            Icon::HeartOutline,
             playlist::liked_name(),
             Route::Tracks(Source::Liked),
             &app.route
         ),
     ]
-    .spacing(2);
-    let panel = container(column![nav, divider(), list].spacing(8))
-        .padding([12, 10])
+    .spacing(GAP);
+    let panel = container(column![nav, list].spacing(GAP))
+        .padding(PADDING)
         .width(WIDTH)
         .height(Fill);
-    row![panel, vertical_divider()].into()
+    glass(panel, RADIUS).into()
 }
 
 pub fn wanted_covers(app: &App, wanted: &mut HashSet<Key>) {
     let rows = rows(app);
-    let visible = app.sidebar.viewport.visible_rows(ROW_HEIGHT, rows.len());
+    let visible = app.sidebar.viewport.visible_rows(&heights(&rows));
     wanted.extend(rows[visible].iter().filter_map(|row| match row {
         Row::Entry(entry) => Some(Key {
             url: entry.cover.clone()?,
@@ -111,6 +115,20 @@ fn rows(app: &App) -> Vec<Row<'_>> {
     rows
 }
 
+fn heights(rows: &[Row<'_>]) -> RowHeights {
+    let headers = rows.iter().enumerate();
+    let headers = headers.filter_map(|(index, row)| match row {
+        Row::Header(_) => Some(index),
+        Row::Entry(_) => None,
+    });
+    RowHeights::with_headers(
+        rows.len(),
+        LINK_HEIGHT + GAP,
+        HEADER_HEIGHT,
+        headers.collect(),
+    )
+}
+
 /// Что открыто сейчас: так строку не нужно сравнивать с маршрутом целиком.
 fn current_uri(route: &Route) -> Option<&str> {
     match route {
@@ -123,35 +141,34 @@ fn current_uri(route: &Route) -> Option<&str> {
 
 fn shape(entry: &Entry) -> Shape {
     match entry.kind {
-        Kind::Artist => Shape::RowAvatar,
-        Kind::Album | Kind::Playlist => Shape::Row,
+        Kind::Artist => Shape::SideAvatar,
+        Kind::Album | Kind::Playlist => Shape::Side,
     }
 }
 
 fn row_view<'a>(covers: &Covers, row: &Row<'a>, current: Option<&str>) -> Element<'a> {
     match row {
-        Row::Header(name) => container(line(*name, 13, Tone::Muted))
-            .padding([8, 10])
-            .height(ROW_HEIGHT)
+        Row::Header(name) => container(line(*name, 12, Tone::Muted))
+            .padding([5, 10])
+            .height(HEADER_HEIGHT)
             .align_y(Bottom)
             .into(),
         Row::Entry(entry) => {
             let entry: &'a Entry = entry;
             let is_current = current == Some(entry.uri.as_str());
-            let tone = if is_current { Tone::Accent } else { Tone::Text };
             let names = column![
-                line(entry.name.as_str(), 14, tone),
+                line(entry.name.as_str(), 14, Tone::Text),
                 line(subtitle(entry), 12, Tone::Muted),
             ]
-            .spacing(2);
+            .spacing(1);
             let content = row![cover(covers, entry.cover.as_deref(), shape(entry)), names]
                 .spacing(12)
                 .align_y(Center);
             let link = button(content)
                 .width(Fill)
-                .height(ROW_HEIGHT)
-                .padding([7, 8])
-                .style(theme::flat(is_current))
+                .height(LINK_HEIGHT)
+                .padding([6, 10])
+                .style(theme::item(is_current))
                 .on_press_with(|| AppMessage::Open(Route::for_entry(entry)));
             entry_menu::on_right_click(link, entry)
         }
@@ -160,31 +177,15 @@ fn row_view<'a>(covers: &Covers, row: &Row<'a>, current: Option<&str>) -> Elemen
 
 fn nav_link<'a>(icon: Icon, name: &'a str, route: Route, current: &Route) -> Element<'a> {
     let is_current = *current == route;
-    let tone = if is_current { Tone::Text } else { Tone::Muted };
-    let content = row![toned(icon, 20, tone), line(name, 15, tone)]
-        .spacing(14)
+    let content = row![toned(icon, 18, Tone::Text), line(name, 14, Tone::Text)]
+        .spacing(12)
+        .height(Fill)
         .align_y(Center);
     button(content)
         .width(Fill)
         .height(NAV_HEIGHT)
-        .padding([0, 12])
-        .style(theme::flat(is_current))
+        .padding([0, 10])
+        .style(theme::item(is_current))
         .on_press(AppMessage::Open(route))
-        .into()
-}
-
-fn divider<'a>() -> Element<'a> {
-    container(space())
-        .width(Fill)
-        .height(1)
-        .style(theme::divider)
-        .into()
-}
-
-fn vertical_divider<'a>() -> Element<'a> {
-    container(space())
-        .width(1)
-        .height(Fill)
-        .style(theme::divider)
         .into()
 }

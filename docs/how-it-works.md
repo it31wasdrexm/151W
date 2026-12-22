@@ -55,7 +55,7 @@ returns to `http://127.0.0.1:8888/callback`, where 151W listens only while you l
 - Only the visible rows of long lists exist, and lists load page by page.
 - Covers are scaled down once and saved on disk. Only the ones on screen are in memory.
 - While scrolling, rows keep their place in a ring (`src/ui/rows.rs`), so only new rows are laid out.
-- The app has its own copy of Noto Sans without the hinting program, which took a third of the
+- The app has its own copy of Noto Sans (regular and bold) without the hinting program, which took a third of the
   CPU time (`assets/build-text-font.py`).
 - Icons are a 19 KB font (`assets/build-icons.py` draws it), not pictures.
 - One HTTP client for everything and one worker thread instead of one per CPU core.
@@ -65,6 +65,20 @@ returns to `http://127.0.0.1:8888/callback`, where 151W listens only while you l
   Linux the freed memory goes back to the system (`malloc_trim`). The page loads again when the
   window opens.
 - Covers are looked up by address without copying it, and loaded track pages are not copied.
+
+## Glass panels
+
+tiny-skia has no backdrop blur, so the glass look is built from cheap parts:
+
+- Panels on the plain background are opaque: a fill, a border and highlights (`src/ui/glass.rs`).
+  Large fills are split into tiles (`src/ui/tiles.rs`), because tiny-skia repaints every shape that
+  touches the changed area as a whole, and that makes scrolling slow.
+- Shadows of the light theme are small pictures for the corners and gradients for the sides
+  (`src/ui/shadow.rs`).
+- Menus and Settings lie over other content, so they show a blurred picture of the window
+  (`src/ui/backdrop.rs`). It is made once, when they open, and freed when they close.
+- The page always ends above the player, so nothing has to be blurred under it.
+- Settings → Glass → Off leaves flat panels: no highlights, shadows or blur.
 
 ## Artist tracks
 

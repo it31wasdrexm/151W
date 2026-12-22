@@ -118,7 +118,7 @@ impl State {
         let cover = self.track.as_ref().and_then(|track| track.cover.clone());
         wanted.extend(cover.map(|url| Key {
             url,
-            shape: Shape::Row,
+            shape: Shape::Tile,
         }));
     }
 

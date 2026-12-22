@@ -20,11 +20,21 @@ pub enum Language {
     English,
 }
 
+/// Стекло: блики, тени и размытие под меню.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum GlassMode {
+    #[default]
+    Regular,
+    Off,
+}
+
 #[derive(Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
     pub client_id: String,
     pub theme: ThemeMode,
+    pub glass: GlassMode,
     pub language: Language,
 }
 

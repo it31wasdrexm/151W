@@ -1,12 +1,13 @@
 //! Раздел «Обновления» в настройках: проверка и установка новой версии.
 
 use iced::Task;
-use iced::widget::{Column, column, row};
+use iced::widget::{column, container, row};
 
+use super::settings;
 use crate::app::{App, Message as AppMessage};
 use crate::i18n::{format_tr, tr};
 use crate::ui::Element;
-use crate::ui::widgets::{accent_button, flat_button, hint, title};
+use crate::ui::widgets::{accent_button, flat_button, hint};
 use crate::updater::{self, CURRENT_VERSION, Progress, Release};
 
 #[derive(Clone)]
@@ -89,8 +90,7 @@ pub fn update(app: &mut App, message: Message) -> Task<AppMessage> {
     }
 }
 
-/// Раздел без рамки: рамку рисует экран настроек.
-pub fn view(app: &App) -> Column<'_, AppMessage> {
+pub fn view(app: &App) -> Element<'_> {
     let check = |label| flat_button(label, Some(AppMessage::Update(Message::Check)));
     let status: Element<'_> = match &app.update {
         State::Unknown => check(tr("Проверить обновления", "Check for updates")),
@@ -131,14 +131,15 @@ pub fn view(app: &App) -> Column<'_, AppMessage> {
             .spacing(12)
             .into(),
     };
-    column![
-        title(tr("Обновления", "Updates")),
+    let content = column![
         hint(format_tr!(
             "Версия {CURRENT_VERSION}",
             "Version {CURRENT_VERSION}"
         )),
         status,
     ]
+    .spacing(12);
+    settings::group(tr("Обновления", "Updates"), container(content).padding(16))
 }
 
 fn installing_hint() -> &'static str {

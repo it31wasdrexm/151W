@@ -1,6 +1,6 @@
 //! Вид страницы со списком треков.
 
-use iced::widget::{center, column, row};
+use iced::widget::{center, column, container, row, space};
 use iced::{Center, Fill};
 
 use super::{LIST_ID, Message, Source, State};
@@ -9,25 +9,32 @@ use crate::features::player;
 use crate::i18n::tr;
 use crate::ui::covers::Shape;
 use crate::ui::theme::Tone;
-use crate::ui::track_row::{self, track_row};
-use crate::ui::widgets::{cover, flat_button, hint, likes_cover, line, subtitle};
+use crate::ui::track_row::track_row;
+use crate::ui::widgets::{
+    PAGE_PADDING, cover, flat_button, header_button, heading, hint, likes_picture, line,
+    list_panel, list_panel_height, subtitle,
+};
 use crate::ui::{Element, virtual_list};
 
 impl State {
     pub fn view<'a>(&'a self, app: &'a App) -> Element<'a> {
-        let list = if self.tracks.is_empty() && !self.has_failed {
+        let list: Element<'_> = if self.tracks.is_empty() && !self.has_failed {
             let message = if self.is_loading {
                 tr("Загружаю…", "Loading…")
             } else {
                 tr("Здесь пусто", "Nothing here")
             };
             center(hint(message)).into()
+        } else if self.tracks.is_empty() {
+            // Ничего не загрузилось: ниже будет только кнопка «Повторить».
+            space().into()
         } else {
-            virtual_list::view(
+            let heights = self.heights();
+            let height = list_panel_height(heights.total());
+            let list = virtual_list::view(
                 LIST_ID,
                 self.viewport,
-                track_row::HEIGHT,
-                self.tracks.len(),
+                heights,
                 |viewport| AppMessage::Tracks(Message::Scrolled(viewport)),
                 |index| {
                     track_row(
@@ -37,21 +44,26 @@ impl State {
                         move || AppMessage::Player(player::Message::Play(self.play_from(index))),
                     )
                 },
-            )
+            );
+            // Короткий список не растягиваем на всю высоту окна.
+            container(list_panel(list)).max_height(height).into()
         };
-        let mut page = column![self.header(app), list].spacing(16);
+        let mut page = column![self.header(app), list].spacing(18);
         if self.has_failed {
             let retry = AppMessage::Tracks(Message::Retry);
             let label = tr("Не загрузилось. Повторить", "Failed to load. Retry");
             page = page.push(flat_button(label, Some(retry)));
         }
-        page.padding([6, 20]).width(Fill).height(Fill).into()
+        page.padding(PAGE_PADDING.bottom(0))
+            .width(Fill)
+            .height(Fill)
+            .into()
     }
 
     fn header<'a>(&'a self, app: &'a App) -> Element<'a> {
-        let shape = Shape::Card;
+        let shape = Shape::Header;
         let picture = match &self.source {
-            Source::Liked => likes_cover(shape.size() as f32, shape.radius()),
+            Source::Liked => likes_picture(shape),
             Source::Playlist(entry) | Source::Album(entry) => {
                 cover(app.covers(), entry.cover.as_deref(), shape)
             }
@@ -63,22 +75,17 @@ impl State {
             }
         };
         let play = player::page_button(app, &self.tracks, || self.play_from(0));
-        let mut buttons = row![play].spacing(12).align_y(Center);
+        let mut buttons = row![play].spacing(10).align_y(Center);
         if let Some(url) = url {
             let open = AppMessage::OpenUrl(url);
             let label = tr("Открыть в Spotify", "Open in Spotify");
-            buttons = buttons.push(flat_button(label, Some(open)));
+            buttons = buttons.push(header_button(label, Some(open)));
         }
         row![
             picture,
-            column![
-                line(name, 30, Tone::Text),
-                line(subtitle, 13, Tone::Muted),
-                buttons,
-            ]
-            .spacing(10),
+            column![heading(name, 42), line(subtitle, 14, Tone::Muted), buttons,].spacing(8),
         ]
-        .spacing(22)
+        .spacing(24)
         .align_y(Center)
         .into()
     }

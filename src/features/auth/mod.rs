@@ -12,7 +12,7 @@ use crate::storage::secrets::{self, Secret};
 use crate::storage::settings::{self, Settings};
 use crate::storage::{self};
 
-pub use view::view;
+pub use view::{account, view};
 
 #[derive(Clone)]
 pub struct Saved {

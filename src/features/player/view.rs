@@ -1,15 +1,17 @@
 //! Вид нижнего плеера.
 
 use iced::widget::{button, column, container, row, slider, text};
-use iced::{Center, Fill, Right};
+use iced::{Center, Fill, Padding, Right};
 
 use super::{Connection, Message, State, position};
-use crate::app::{App, Message as AppMessage, Route};
+use crate::app::{App, Message as AppMessage};
+use crate::features::settings::Tab;
 use crate::i18n::tr;
 use crate::soloist::Command;
 use crate::soloist::protocol::Repeat;
 use crate::ui::Element;
 use crate::ui::covers::Shape;
+use crate::ui::glass::glass;
 use crate::ui::icons::{Icon, icon, toned};
 use crate::ui::theme::{self, Tone};
 use crate::ui::widgets::{
@@ -17,30 +19,53 @@ use crate::ui::widgets::{
 };
 
 const HEIGHT: f32 = 84.0;
-const SIDE_WIDTH: f32 = 230.0;
+const RADIUS: f32 = 42.0;
+const PADDING: Padding = Padding {
+    top: 0.0,
+    right: 26.0,
+    bottom: 0.0,
+    left: 18.0,
+};
+const GAP: f32 = 16.0;
+/// Место для названия слева и громкости справа.
+const MAX_SIDE_WIDTH: f32 = 180.0;
+const MIN_SIDE_WIDTH: f32 = 120.0;
+/// Столько места нужно кнопкам посередине.
+const CONTROLS_WIDTH: f32 = 224.0;
 const VOLUME_WIDTH: f32 = 110.0;
-const SEEK_WIDTH: f32 = 520.0;
-const PLAY_PX: f32 = 36.0;
+/// Какую часть места посередине занимает полоса времени.
+const SEEK_SHARE: f32 = 0.84;
+const MAX_SEEK_WIDTH: f32 = 520.0;
+const PLAY_PX: f32 = 48.0;
+const SLIDER_HEIGHT: f32 = 14.0;
 const SEEK_STEP_MS: f64 = 1000.0;
 
-pub fn view(app: &App) -> Element<'_> {
+/// `width` — ширина всей панели: в узком окне бока уступают место кнопкам.
+pub fn view(app: &App, width: f32) -> Element<'_> {
     let state = &app.player;
+    let inside = width - PADDING.left - PADDING.right - GAP * 2.0;
+    let side = ((inside - CONTROLS_WIDTH) / 2.0).clamp(MIN_SIDE_WIDTH, MAX_SIDE_WIDTH);
+    let seek = ((inside - side * 2.0) * SEEK_SHARE).min(MAX_SEEK_WIDTH);
     let content = match state.connection {
-        Connection::Ready => row![now_playing(app), controls(state), volume(state)],
+        Connection::Ready => row![
+            now_playing(app, side),
+            controls(state, seek),
+            volume(state, side)
+        ],
         _ => problem(state),
     };
-    container(content.spacing(20).align_y(Center))
-        .padding([0, 16])
+    let panel = container(content.spacing(GAP).align_y(Center))
+        .padding(PADDING)
         .width(Fill)
-        .center_y(HEIGHT)
-        .into()
+        .center_y(HEIGHT);
+    glass(panel, RADIUS).into()
 }
 
 fn problem(state: &State) -> iced::widget::Row<'_, AppMessage> {
     let action = match &state.connection {
         Connection::NotSet => Some((
             tr("Настройки", "Settings"),
-            AppMessage::Open(Route::Settings),
+            AppMessage::OpenSettings(Tab::Account),
         )),
         _ => None,
     };
@@ -58,14 +83,14 @@ fn problem(state: &State) -> iced::widget::Row<'_, AppMessage> {
     content
 }
 
-fn now_playing(app: &App) -> Element<'_> {
+fn now_playing(app: &App, width: f32) -> Element<'_> {
     let Some(track) = &app.player.track else {
         return container(hint(tr("Выбери трек", "Choose a track")))
-            .width(SIDE_WIDTH)
+            .width(width)
             .into();
     };
     row![
-        cover(app.covers(), track.cover.as_deref(), Shape::Row),
+        cover(app.covers(), track.cover.as_deref(), Shape::Tile),
         column![
             line(track.name.as_str(), 14, Tone::Text),
             artist_links(&track.artists, 12),
@@ -74,11 +99,11 @@ fn now_playing(app: &App) -> Element<'_> {
     ]
     .spacing(12)
     .align_y(Center)
-    .width(SIDE_WIDTH)
+    .width(width)
     .into()
 }
 
-fn controls(state: &State) -> Element<'_> {
+fn controls(state: &State, seek_width: f32) -> Element<'_> {
     let has_track = state.track.is_some();
     let press = |message| has_track.then_some(AppMessage::Player(message));
     let play_icon = if state.is_playing() {
@@ -86,7 +111,7 @@ fn controls(state: &State) -> Element<'_> {
     } else {
         Icon::Play
     };
-    let play = button(container(icon(play_icon, 19)).center(PLAY_PX))
+    let play = button(container(icon(play_icon, 20)).center(PLAY_PX))
         .padding(0)
         .style(theme::play)
         .on_press_maybe(press(Message::TogglePlay));
@@ -111,16 +136,16 @@ fn controls(state: &State) -> Element<'_> {
             press(Message::CycleRepeat)
         ),
     ]
-    .spacing(10)
+    .spacing(6)
     .align_y(Center);
-    column![buttons, seek_bar(state)]
-        .spacing(4)
+    column![buttons, seek_bar(state, seek_width)]
+        .spacing(2)
         .align_x(Center)
         .width(Fill)
         .into()
 }
 
-fn seek_bar(state: &State) -> Element<'_> {
+fn seek_bar(state: &State, width: f32) -> Element<'_> {
     let duration = state.track.as_ref().map_or(0, |track| track.duration_ms);
     let current = state
         .seek_target
@@ -129,24 +154,25 @@ fn seek_bar(state: &State) -> Element<'_> {
         AppMessage::Player(Message::SeekMoved(position))
     })
     .step(SEEK_STEP_MS)
+    .height(SLIDER_HEIGHT)
     .style(theme::rail)
     .on_release(AppMessage::Player(Message::SeekReleased));
-    let time = |value| text(clock(value)).size(12).style(theme::text(Tone::Muted));
+    let time = |value| text(clock(value)).size(11).style(theme::text(Tone::Muted));
     let content = row![time(current), bar, time(duration)]
         .spacing(10)
         .align_y(Center);
-    container(content).max_width(SEEK_WIDTH).into()
+    container(content).max_width(width).into()
 }
 
-fn volume(state: &State) -> Element<'_> {
+fn volume(state: &State, width: f32) -> Element<'_> {
     let bar = slider(0..=100, state.volume, |volume| {
         AppMessage::Player(Message::VolumeMoved(volume))
     })
     .style(theme::rail)
     .on_release(AppMessage::Player(Message::VolumeReleased))
     .width(VOLUME_WIDTH);
-    let content = row![toned(Icon::Volume, 18, Tone::Muted), bar]
+    let content = row![toned(Icon::Volume, 18, Tone::Text), bar]
         .spacing(10)
         .align_y(Center);
-    container(content).width(SIDE_WIDTH).align_x(Right).into()
+    container(content).width(width).align_x(Right).into()
 }
