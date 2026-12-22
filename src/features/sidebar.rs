@@ -1,4 +1,4 @@
-//! Левая панель: главная, любимые треки, закреплённое, плейлисты и артисты.
+//! Левая панель: главная, закреплённое, плейлисты, любимые треки и артисты.
 
 use std::collections::HashSet;
 
@@ -6,26 +6,26 @@ use iced::widget::{button, column, container, row};
 use iced::{Bottom, Center, Fill, Task};
 
 use super::entry_menu;
-use super::playlist::{self, Source};
+use super::playlist::Source;
 use crate::app::{App, Message as AppMessage, Route};
 use crate::i18n::tr;
-use crate::spotify::models::{Entry, Kind};
+use crate::spotify::models::{Entry, Kind, LIKED};
 use crate::ui::covers::{Covers, Key, Shape};
 use crate::ui::glass::glass;
 use crate::ui::icons::{Icon, toned};
 use crate::ui::row_heights::RowHeights;
 use crate::ui::theme::Tone;
 use crate::ui::virtual_list::{self, Viewport};
-use crate::ui::widgets::{cover, line, subtitle};
+use crate::ui::widgets::{entry_cover, line, name, subtitle};
 use crate::ui::{Element, theme};
 
-pub const WIDTH: f32 = 220.0;
-const PADDING: f32 = 12.0;
-const RADIUS: f32 = 28.0;
-const GAP: f32 = 3.0;
-const NAV_HEIGHT: f32 = 30.0;
-const LINK_HEIGHT: f32 = 46.0;
-const HEADER_HEIGHT: f32 = 30.0;
+pub const WIDTH: f32 = 256.0;
+const PADDING: f32 = 10.0;
+const RADIUS: f32 = 26.0;
+const GAP: f32 = 2.0;
+const NAV_HEIGHT: f32 = 42.0;
+const LINK_HEIGHT: f32 = 56.0;
+const HEADER_HEIGHT: f32 = 34.0;
 const LIST_ID: &str = "sidebar";
 
 #[derive(Clone)]
@@ -59,27 +59,23 @@ pub fn unpinned<'a>(app: &'a App, entries: &'a [Entry]) -> impl Iterator<Item = 
 pub fn view(app: &App) -> Element<'_> {
     let rows = rows(app);
     let current = current_uri(&app.route);
+    let heights = heights(&rows);
+    // Панель кончается сразу после последней строки, а не внизу окна.
+    let height = PADDING * 2.0 + NAV_HEIGHT + GAP + heights.total();
     let list = virtual_list::view(
         LIST_ID,
         app.sidebar.viewport,
-        heights(&rows),
+        heights,
+        0.0,
         |viewport| AppMessage::Sidebar(Message::Scrolled(viewport)),
         |index| row_view(app.covers(), &rows[index], current),
     );
-    let nav = column![
-        nav_link(Icon::Home, tr("Главная", "Home"), Route::Home, &app.route),
-        nav_link(
-            Icon::HeartOutline,
-            playlist::liked_name(),
-            Route::Tracks(Source::Liked),
-            &app.route
-        ),
-    ]
-    .spacing(GAP);
-    let panel = container(column![nav, list].spacing(GAP))
+    let home = nav_link(Icon::Home, tr("Главная", "Home"), Route::Home, &app.route);
+    let panel = container(column![home, list].spacing(GAP))
         .padding(PADDING)
         .width(WIDTH)
-        .height(Fill);
+        .height(Fill)
+        .max_height(height);
     glass(panel, RADIUS).into()
 }
 
@@ -102,11 +98,16 @@ fn rows(app: &App) -> Vec<Row<'_>> {
         rows.push(Row::Header(tr("Закреплённое", "Pinned")));
         rows.extend(app.pins.iter().map(Row::Entry));
     }
-    for (name, entries) in [
-        (tr("Плейлисты", "Playlists"), &library.playlists),
-        (tr("Артисты", "Artists"), &library.artists),
-    ] {
-        let mut entries = unpinned(app, entries).peekable();
+    // Любимые треки лежат вместе с артистами, пока их не закрепят.
+    let liked = std::slice::from_ref(&*LIKED);
+    let sections: [(_, &[Entry], &[Entry]); 2] = [
+        (tr("Плейлисты", "Playlists"), &[], &library.playlists),
+        (tr("Артисты", "Artists"), liked, &library.artists),
+    ];
+    for (name, first, entries) in sections {
+        let mut entries = unpinned(app, first)
+            .chain(unpinned(app, entries))
+            .peekable();
         if entries.peek().is_some() {
             rows.push(Row::Header(name));
             rows.extend(entries.map(Row::Entry));
@@ -135,6 +136,7 @@ fn current_uri(route: &Route) -> Option<&str> {
         Route::Tracks(Source::Playlist(entry) | Source::Album(entry)) | Route::Artist(entry) => {
             Some(&entry.uri)
         }
+        Route::Tracks(Source::Liked) => Some(&LIKED.uri),
         _ => None,
     }
 }
@@ -142,14 +144,14 @@ fn current_uri(route: &Route) -> Option<&str> {
 fn shape(entry: &Entry) -> Shape {
     match entry.kind {
         Kind::Artist => Shape::SideAvatar,
-        Kind::Album | Kind::Playlist => Shape::Side,
+        Kind::Album | Kind::Playlist | Kind::Liked => Shape::Side,
     }
 }
 
 fn row_view<'a>(covers: &Covers, row: &Row<'a>, current: Option<&str>) -> Element<'a> {
     match row {
         Row::Header(name) => container(line(*name, 12, Tone::Muted))
-            .padding([5, 10])
+            .padding([6, 10])
             .height(HEADER_HEIGHT)
             .align_y(Bottom)
             .into(),
@@ -157,17 +159,17 @@ fn row_view<'a>(covers: &Covers, row: &Row<'a>, current: Option<&str>) -> Elemen
             let entry: &'a Entry = entry;
             let is_current = current == Some(entry.uri.as_str());
             let names = column![
-                line(entry.name.as_str(), 14, Tone::Text),
+                line(name(entry), 14, Tone::Text),
                 line(subtitle(entry), 12, Tone::Muted),
             ]
-            .spacing(1);
-            let content = row![cover(covers, entry.cover.as_deref(), shape(entry)), names]
+            .spacing(2);
+            let content = row![entry_cover(covers, entry, shape(entry)), names]
                 .spacing(12)
                 .align_y(Center);
             let link = button(content)
                 .width(Fill)
                 .height(LINK_HEIGHT)
-                .padding([6, 10])
+                .padding([7, 10])
                 .style(theme::item(is_current))
                 .on_press_with(|| AppMessage::Open(Route::for_entry(entry)));
             entry_menu::on_right_click(link, entry)

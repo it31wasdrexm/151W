@@ -5,15 +5,14 @@ use std::collections::HashSet;
 use iced::Fill;
 use iced::widget::{column, container, row, text};
 
-use super::playlist::{self, Source};
 use super::{entry_menu, sidebar};
 use crate::app::{App, Route};
 use crate::i18n::tr;
-use crate::spotify::models::{Entry, Kind};
+use crate::spotify::models::{Entry, Kind, LIKED};
 use crate::ui::covers::{Key, Shape};
 use crate::ui::theme::Tone;
 use crate::ui::widgets::{
-    PAGE_PADDING, cards, cover, entry_shape, hint, likes_picture, page, tile, title,
+    PAGE_PADDING, cards, entry_cover, entry_shape, hint, name, page, tile, title,
 };
 use crate::ui::{Element, theme as style};
 
@@ -77,27 +76,19 @@ pub fn view(app: &App) -> Element<'_> {
 fn tile_shape(entry: &Entry) -> Shape {
     match entry.kind {
         Kind::Artist => Shape::TileAvatar,
-        Kind::Album | Kind::Playlist => Shape::Tile,
+        Kind::Album | Kind::Playlist | Kind::Liked => Shape::Tile,
     }
 }
 
-/// Плитки сверху: любимые треки и закреплённое.
+/// Плитки сверху: любимые треки и закреплённое. Закреплённые любимые треки не повторяем.
 fn quick_access(app: &App) -> Element<'_> {
-    let liked = tile(
-        likes_picture(Shape::Tile),
-        playlist::liked_name(),
-        Route::Tracks(Source::Liked),
-    );
-    let pins = pins(app).iter().map(|entry| {
-        let picture = cover(app.covers(), entry.cover.as_deref(), tile_shape(entry));
-        let tile = tile(picture, &entry.name, Route::for_entry(entry));
+    let liked = sidebar::unpinned(app, std::slice::from_ref(&*LIKED));
+    let tiles = liked.chain(pins(app)).map(|entry| {
+        let picture = entry_cover(app.covers(), entry, tile_shape(entry));
+        let tile = tile(picture, name(entry), Route::for_entry(entry));
         entry_menu::on_right_click(tile, entry)
     });
-    row(std::iter::once(liked).chain(pins))
-        .spacing(12)
-        .wrap()
-        .vertical_spacing(12)
-        .into()
+    row(tiles).spacing(12).wrap().vertical_spacing(12).into()
 }
 
 pub fn wanted_covers(app: &App, wanted: &mut HashSet<Key>) {

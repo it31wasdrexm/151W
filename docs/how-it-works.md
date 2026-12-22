@@ -77,7 +77,8 @@ tiny-skia has no backdrop blur, so the glass look is built from cheap parts:
   (`src/ui/shadow.rs`).
 - Menus and Settings lie over other content, so they show a blurred picture of the window
   (`src/ui/backdrop.rs`). It is made once, when they open, and freed when they close.
-- The page always ends above the player, so nothing has to be blurred under it.
+- The page always ends above the player and fades out there with one gradient strip, so nothing
+  has to be drawn or blurred under the player.
 - Settings → Glass → Off leaves flat panels: no highlights, shadows or blur.
 
 ## Artist tracks

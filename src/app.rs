@@ -24,7 +24,7 @@ use crate::ui::covers::{self, Covers};
 use crate::ui::icons::Icon;
 use crate::ui::tiles::tiles;
 use crate::ui::track_row;
-use crate::ui::widgets::{PAGE_PADDING, icon_button, round_button};
+use crate::ui::widgets::{PAGE_PADDING, faded, icon_button, round_button};
 use crate::ui::{Element, theme};
 
 const NOTICE_TIME: Duration = Duration::from_secs(6);
@@ -38,12 +38,11 @@ const MIN_WINDOW_SIZE: Size = Size::new(820.0, 520.0);
 const WINDOW_TOP: f32 = 10.0;
 const SIDEBAR_MARGIN: f32 = 12.0;
 /// Место между страницей и плеером, под плеером и по бокам от него.
-const PLAYER_GAP: f32 = 20.0;
-const PLAYER_BOTTOM: f32 = 18.0;
-const PLAYER_MAX_MARGIN: f32 = 86.0;
+const PLAYER_GAP: f32 = 4.0;
+const PLAYER_BOTTOM: f32 = 12.0;
 const PLAYER_MIN_MARGIN: f32 = 24.0;
-/// Пока плеер шире этого, поля по бокам не сужаются.
-const PLAYER_MIN_WIDTH: f32 = 760.0;
+/// На широком окне плеер не растягивается, а стоит по центру.
+const PLAYER_MAX_WIDTH: f32 = 920.0;
 
 #[derive(Clone, PartialEq)]
 pub enum Route {
@@ -59,6 +58,7 @@ impl Route {
             Kind::Artist => Route::Artist(entry.clone()),
             Kind::Album => Route::Tracks(playlist::Source::Album(entry.clone())),
             Kind::Playlist => Route::Tracks(playlist::Source::Playlist(entry.clone())),
+            Kind::Liked => Route::Tracks(playlist::Source::Liked),
         }
     }
 }
@@ -571,10 +571,16 @@ impl App {
             Route::Tracks(_) => self.tracks.as_ref().map_or_else(empty, |p| p.view(self)),
             Route::Artist(_) => self.artist.as_ref().map_or_else(empty, |p| p.view(self)),
         };
-        // Страница кончается выше плеера, поэтому список под него никогда не заходит.
-        let content = column![self.top_bar(), page, self.notice_view(), self.player_bar()]
-            .width(Fill)
-            .height(Fill);
+        // Страница кончается выше плеера и растворяется перед ним: выглядит так, будто она
+        // уходит под плеер, но рисовать под ним ничего не нужно.
+        let content = column![
+            self.top_bar(),
+            faded(page),
+            self.notice_view(),
+            self.player_bar()
+        ]
+        .width(Fill)
+        .height(Fill);
         let sidebar = container(sidebar::view(self)).padding(Padding {
             top: WINDOW_TOP,
             right: 0.0,
@@ -616,16 +622,18 @@ impl App {
 
     fn player_bar(&self) -> Element<'_> {
         let content_width = self.window_size.width - SIDEBAR_MARGIN - sidebar::WIDTH;
-        let margin =
-            ((content_width - PLAYER_MIN_WIDTH) / 2.0).clamp(PLAYER_MIN_MARGIN, PLAYER_MAX_MARGIN);
-        container(player::view(self, content_width - margin * 2.0))
-            .padding(Padding {
-                top: PLAYER_GAP,
-                right: margin,
-                bottom: PLAYER_BOTTOM,
-                left: margin,
-            })
-            .into()
+        let margin = ((content_width - PLAYER_MAX_WIDTH) / 2.0).max(PLAYER_MIN_MARGIN);
+        let player = container(player::view(self, content_width - margin * 2.0)).padding(Padding {
+            top: PLAYER_GAP,
+            right: margin,
+            bottom: PLAYER_BOTTOM,
+            left: margin,
+        });
+        // Второй слой stack рисуется позже страницы: иначе её растворение закрыло бы тень плеера.
+        let place = iced::widget::space()
+            .width(Fill)
+            .height(PLAYER_GAP + player::HEIGHT + PLAYER_BOTTOM);
+        stack![place, player].into()
     }
 
     pub fn notice_view(&self) -> Element<'_> {

@@ -15,8 +15,7 @@ use crate::ui::covers::{Key, Shape};
 use crate::ui::theme::Tone;
 use crate::ui::track_row::track_row;
 use crate::ui::widgets::{
-    PAGE_PADDING, cards, cover, flat_button, header_button, heading, hint, line, list_panel, page,
-    title,
+    PAGE_PADDING, cards, cover, flat_button, header_button, heading, hint, line, page, title,
 };
 
 #[derive(Clone)]
@@ -214,11 +213,10 @@ impl State {
                 AppMessage::Player(player::Message::Play(request))
             })
         });
-        let tracks_panel = (!tracks.is_empty()).then(|| list_panel(column(rows)));
         let content = column![
             self.header(app),
             title(tr("Треки", "Tracks")),
-            tracks_panel,
+            column(rows),
             self.tracks.footer(
                 tr("Треков не нашлось", "No tracks found"),
                 Message::MoreTracks

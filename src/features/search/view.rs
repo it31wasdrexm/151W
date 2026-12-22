@@ -10,7 +10,7 @@ use crate::i18n::tr;
 use crate::ui::glass::glass;
 use crate::ui::icons::{self, Icon};
 use crate::ui::track_row::track_row;
-use crate::ui::widgets::{PAGE_PADDING, cards, flat_button, hint, list_panel, page, segments};
+use crate::ui::widgets::{PAGE_PADDING, cards, flat_button, hint, page, segments};
 use crate::ui::{Element, theme};
 
 const INPUT_WIDTH: f32 = 420.0;
@@ -45,17 +45,13 @@ pub fn view(app: &App) -> Element<'_> {
     let results: Element<'_> = match state.tab {
         Tab::Tracks => {
             let tracks = &state.tracks.items;
-            let rows = column(tracks.iter().enumerate().map(|(index, track)| {
+            column(tracks.iter().enumerate().map(|(index, track)| {
                 track_row(app.track_context(), index + 1, track, move || {
                     let request = playlist::play_tracks(tracks, index);
                     AppMessage::Player(player::Message::Play(request))
                 })
-            }));
-            if tracks.is_empty() {
-                rows.into()
-            } else {
-                list_panel(rows)
-            }
+            }))
+            .into()
         }
         _ => cards(app.covers(), &state.entries().items),
     };

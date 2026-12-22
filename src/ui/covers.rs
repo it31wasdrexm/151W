@@ -27,11 +27,11 @@ const MAX_FILE_AGE: Duration = Duration::from_secs(30 * 24 * 60 * 60);
 pub enum Shape {
     /// Квадрат в строке трека.
     Row,
-    /// Квадрат в строке панели слева.
+    /// Квадрат в строке панели слева и в плеере.
     Side,
     /// Круг в строке панели слева: артист.
     SideAvatar,
-    /// Квадрат на плитке быстрого доступа и в плеере.
+    /// Квадрат на плитке быстрого доступа.
     Tile,
     /// Круг на плитке быстрого доступа: артист.
     TileAvatar,
@@ -69,7 +69,7 @@ impl Shape {
     pub fn size(self) -> u32 {
         match self {
             Shape::Row => 38,
-            Shape::Side | Shape::SideAvatar => 34,
+            Shape::Side | Shape::SideAvatar => 42,
             Shape::Tile | Shape::TileAvatar => 48,
             Shape::Card | Shape::CardAvatar => 140,
             Shape::Header | Shape::HeaderAvatar => 130,

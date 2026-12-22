@@ -1,7 +1,7 @@
 //! Маленькие общие виджеты: строка текста, обложка, карточка, кнопки.
 
-use iced::widget::{button, column, container, row, scrollable, text};
-use iced::{Center, Fill, Padding};
+use iced::widget::{button, column, container, row, scrollable, stack, text};
+use iced::{Bottom, Center, Fill, Padding};
 
 use super::cover_image::cover_image;
 use super::covers::{Covers, Shape};
@@ -10,7 +10,7 @@ use super::icons::{self, Icon, toned};
 use super::theme::{self, Tone};
 use super::{BOLD_FONT, Element};
 use crate::app::{Message, Route};
-use crate::features::entry_menu;
+use crate::features::{entry_menu, playlist};
 use crate::i18n::tr;
 use crate::spotify::models::{ArtistLink, Entry, Kind};
 
@@ -23,8 +23,8 @@ const ICON_PX: u32 = 18;
 const PLAY_BUTTON_PX: f32 = 52.0;
 const PLAY_ICON_PX: u32 = 20;
 const ROUND_BUTTON_PX: f32 = 44.0;
-const LIST_PADDING: f32 = 8.0;
-const LIST_RADIUS: f32 = 26.0;
+/// На этой высоте страница плавно уходит под плеер.
+pub const FADE_HEIGHT: f32 = 48.0;
 
 /// Одна строка текста. Длинный текст обрезается, а не переносится.
 pub fn line<'a>(content: impl text::IntoFragment<'a>, size: u32, tone: Tone) -> Element<'a> {
@@ -56,6 +56,14 @@ pub fn artist_links<'a>(artists: &'a [ArtistLink], size: u32) -> Element<'a> {
     container(links).width(Fill).clip(true).into()
 }
 
+/// Название записи на текущем языке.
+pub fn name(entry: &Entry) -> &str {
+    match entry.kind {
+        Kind::Liked => playlist::liked_name(),
+        Kind::Artist | Kind::Album | Kind::Playlist => &entry.name,
+    }
+}
+
 /// Подпись под названием. Если своей нет, пишем, что это.
 pub fn subtitle(entry: &Entry) -> &str {
     if !entry.subtitle.is_empty() {
@@ -64,7 +72,7 @@ pub fn subtitle(entry: &Entry) -> &str {
     match entry.kind {
         Kind::Artist => tr("Артист", "Artist"),
         Kind::Album => tr("Альбом", "Album"),
-        Kind::Playlist => tr("Плейлист", "Playlist"),
+        Kind::Playlist | Kind::Liked => tr("Плейлист", "Playlist"),
     }
 }
 
@@ -114,10 +122,18 @@ pub fn likes_picture<'a>(shape: Shape) -> Element<'a> {
     likes_cover(shape.size() as f32, shape.radius())
 }
 
+/// Обложка записи. У любимых треков её нет, вместо неё сердечко.
+pub fn entry_cover<'a>(covers: &Covers, entry: &Entry, shape: Shape) -> Element<'a> {
+    match entry.kind {
+        Kind::Liked => likes_picture(shape),
+        Kind::Artist | Kind::Album | Kind::Playlist => cover(covers, entry.cover.as_deref(), shape),
+    }
+}
+
 pub fn entry_shape(entry: &Entry) -> Shape {
     match entry.kind {
         Kind::Artist => Shape::CardAvatar,
-        Kind::Album | Kind::Playlist => Shape::Card,
+        Kind::Album | Kind::Playlist | Kind::Liked => Shape::Card,
     }
 }
 
@@ -162,14 +178,21 @@ pub fn tile<'a>(picture: Element<'a>, name: &'a str, route: Route) -> Element<'a
     glass(tile, TILE_RADIUS).into()
 }
 
-/// Стеклянная панель вокруг списка треков.
-pub fn list_panel<'a>(list: impl Into<Element<'a>>) -> Element<'a> {
-    glass(container(list).padding(LIST_PADDING), LIST_RADIUS).into()
-}
-
-/// Высота панели, в которую целиком помещается список такой высоты.
-pub fn list_panel_height(list: f32) -> f32 {
-    list + LIST_PADDING * 2.0
+/// Страница, низ которой плавно растворяется в фоне. Это одна полоса градиента поверх
+/// страницы: нажатия и прокрутку она не перехватывает.
+pub fn faded<'a>(page: impl Into<Element<'a>>) -> Element<'a> {
+    let fade = container("")
+        .width(Fill)
+        .height(FADE_HEIGHT)
+        .style(theme::fade);
+    // Поля страницы не трогаем: на них лежит тень панели слева.
+    let sides = Padding {
+        top: 0.0,
+        bottom: 0.0,
+        ..PAGE_PADDING
+    };
+    let fade = container(fade).padding(sides).height(Fill).align_y(Bottom);
+    stack![page.into(), fade].into()
 }
 
 /// Прокрутка страницы целиком.
@@ -182,11 +205,11 @@ pub fn page<'a>(content: impl Into<Element<'a>>) -> Element<'a> {
         .into()
 }
 
-/// Поля страницы. Снизу и сверху столько, чтобы не обрезать тень панелей.
+/// Поля страницы. Снизу столько, чтобы конец страницы не остался под `faded`.
 pub const PAGE_PADDING: Padding = Padding {
     top: 20.0,
     right: 24.0,
-    bottom: 24.0,
+    bottom: FADE_HEIGHT + 8.0,
     left: 24.0,
 };
 

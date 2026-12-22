@@ -2,8 +2,8 @@
 
 use std::ops::Range;
 
-use iced::widget::scrollable;
-use iced::{Fill, Task};
+use iced::widget::{container, scrollable};
+use iced::{Fill, Padding, Task};
 
 use super::row_heights::RowHeights;
 use super::rows::Rows;
@@ -55,10 +55,12 @@ impl Viewport {
     }
 }
 
+/// `bottom` — пустое место после последней строки.
 pub fn view<'a>(
     id: &'static str,
     viewport: Viewport,
     heights: RowHeights,
+    bottom: f32,
     on_scroll: fn(Viewport) -> Message,
     row: impl Fn(usize) -> Element<'a>,
 ) -> Element<'a> {
@@ -69,7 +71,7 @@ pub fn view<'a>(
         rows: visible.map(row).collect(),
         heights,
     };
-    scrollable(rows)
+    scrollable(container(rows).padding(Padding::ZERO.bottom(bottom)))
         .id(id)
         .direction(theme::scrollbar(Some(SCROLLBAR_GAP)))
         .style(theme::scroll)

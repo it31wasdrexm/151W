@@ -33,7 +33,11 @@ pub fn view(app: &App) -> Element<'_> {
     ]
     .spacing(16)
     .max_width(WIDTH);
-    page(container(form).center_x(Fill).padding(PAGE_PADDING))
+    page(
+        container(form)
+            .center_x(Fill)
+            .padding(PAGE_PADDING.bottom(24)),
+    )
 }
 
 /// Ключи и вход: раздел настроек.

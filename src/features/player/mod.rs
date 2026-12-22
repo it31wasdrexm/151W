@@ -18,7 +18,7 @@ use crate::spotify::{Error, PlayRequest};
 use crate::ui::covers::{Key, Shape};
 use crate::ui::{Element, widgets};
 
-pub use view::view;
+pub use view::{HEIGHT, view};
 
 const TICK: Duration = Duration::from_secs(1);
 
@@ -118,7 +118,7 @@ impl State {
         let cover = self.track.as_ref().and_then(|track| track.cover.clone());
         wanted.extend(cover.map(|url| Key {
             url,
-            shape: Shape::Tile,
+            shape: Shape::Side,
         }));
     }
 

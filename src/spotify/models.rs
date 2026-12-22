@@ -1,5 +1,7 @@
 //! Данные, с которыми работает интерфейс.
 
+use std::sync::LazyLock;
+
 use serde::{Deserialize, Serialize};
 
 const TRACK_URI: &str = "spotify:track:";
@@ -11,7 +13,23 @@ pub enum Kind {
     Artist,
     Album,
     Playlist,
+    /// Любимые треки: такая запись одна, `LIKED`.
+    Liked,
 }
+
+/// Любимые треки как обычная запись: их можно закрепить рядом с плейлистами.
+/// Имени нет: оно зависит от языка, его даёт `widgets::name`.
+pub static LIKED: LazyLock<Entry> = LazyLock::new(|| Entry {
+    kind: Kind::Liked,
+    id: String::new(),
+    uri: "spotify:collection:tracks".to_owned(),
+    name: String::new(),
+    subtitle: String::new(),
+    cover: None,
+    url: Some(format!("{WEB_URL}collection/tracks")),
+    owner_id: None,
+    is_collaborative: false,
+});
 
 /// Артист, альбом или плейлист.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]

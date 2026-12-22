@@ -198,6 +198,15 @@ pub fn background(theme: &Theme) -> Color {
     }
 }
 
+/// Переход от страницы к фону окна, сверху вниз.
+pub fn fade(theme: &Theme) -> container::Style {
+    let background = colors(theme).background;
+    let gradient = gradient::Linear::new(Degrees(180.0))
+        .add_stop(0.0, background.scale_alpha(0.0))
+        .add_stop(1.0, background);
+    container::Style::default().background(Gradient::Linear(gradient))
+}
+
 /// Группа строк в настройках, строка уведомления.
 pub fn group(theme: &Theme) -> container::Style {
     container::Style::default()

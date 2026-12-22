@@ -11,7 +11,7 @@ use crate::ui::icons::Icon;
 use crate::ui::menu_area::menu_area;
 use crate::ui::popup::{self, Items};
 use crate::ui::theme::Tone;
-use crate::ui::widgets::{line, subtitle};
+use crate::ui::widgets::{line, name, subtitle};
 
 const WIDTH: f32 = 240.0;
 const TITLE_HEIGHT: f32 = 46.0;
@@ -44,7 +44,7 @@ pub fn view<'a>(app: &'a App, menu: &'a State, window: Size) -> Element<'a> {
         (tr("Закрепить", "Pin"), Icon::Pin)
     };
     let heading = column![
-        line(entry.name.as_str(), 14, Tone::Text),
+        line(name(entry), 14, Tone::Text),
         line(subtitle(entry), 12, Tone::Muted),
     ]
     .spacing(2);

@@ -18,25 +18,22 @@ use crate::ui::widgets::{
     artist_links, clock, cover, flat_button, hint, icon_button, line, toggle_button,
 };
 
-const HEIGHT: f32 = 84.0;
-const RADIUS: f32 = 42.0;
+pub const HEIGHT: f32 = 64.0;
+const RADIUS: f32 = 32.0;
 const PADDING: Padding = Padding {
     top: 0.0,
-    right: 26.0,
+    right: 20.0,
     bottom: 0.0,
-    left: 18.0,
+    left: 14.0,
 };
 const GAP: f32 = 16.0;
 /// Место для названия слева и громкости справа.
-const MAX_SIDE_WIDTH: f32 = 180.0;
+const MAX_SIDE_WIDTH: f32 = 220.0;
 const MIN_SIDE_WIDTH: f32 = 120.0;
 /// Столько места нужно кнопкам посередине.
-const CONTROLS_WIDTH: f32 = 224.0;
-const VOLUME_WIDTH: f32 = 110.0;
-/// Какую часть места посередине занимает полоса времени.
-const SEEK_SHARE: f32 = 0.84;
-const MAX_SEEK_WIDTH: f32 = 520.0;
-const PLAY_PX: f32 = 48.0;
+const CONTROLS_WIDTH: f32 = 200.0;
+const VOLUME_WIDTH: f32 = 90.0;
+const PLAY_PX: f32 = 36.0;
 const SLIDER_HEIGHT: f32 = 14.0;
 const SEEK_STEP_MS: f64 = 1000.0;
 
@@ -45,7 +42,7 @@ pub fn view(app: &App, width: f32) -> Element<'_> {
     let state = &app.player;
     let inside = width - PADDING.left - PADDING.right - GAP * 2.0;
     let side = ((inside - CONTROLS_WIDTH) / 2.0).clamp(MIN_SIDE_WIDTH, MAX_SIDE_WIDTH);
-    let seek = ((inside - side * 2.0) * SEEK_SHARE).min(MAX_SEEK_WIDTH);
+    let seek = inside - side * 2.0;
     let content = match state.connection {
         Connection::Ready => row![
             now_playing(app, side),
@@ -90,7 +87,7 @@ fn now_playing(app: &App, width: f32) -> Element<'_> {
             .into();
     };
     row![
-        cover(app.covers(), track.cover.as_deref(), Shape::Tile),
+        cover(app.covers(), track.cover.as_deref(), Shape::Side),
         column![
             line(track.name.as_str(), 14, Tone::Text),
             artist_links(&track.artists, 12),
@@ -111,7 +108,7 @@ fn controls(state: &State, seek_width: f32) -> Element<'_> {
     } else {
         Icon::Play
     };
-    let play = button(container(icon(play_icon, 20)).center(PLAY_PX))
+    let play = button(container(icon(play_icon, 16)).center(PLAY_PX))
         .padding(0)
         .style(theme::play)
         .on_press_maybe(press(Message::TogglePlay));
@@ -136,10 +133,9 @@ fn controls(state: &State, seek_width: f32) -> Element<'_> {
             press(Message::CycleRepeat)
         ),
     ]
-    .spacing(6)
+    .spacing(4)
     .align_y(Center);
     column![buttons, seek_bar(state, seek_width)]
-        .spacing(2)
         .align_x(Center)
         .width(Fill)
         .into()

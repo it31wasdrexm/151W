@@ -1,7 +1,7 @@
 //! Вид страницы со списком треков.
 
 use iced::widget::{center, column, container, row, space};
-use iced::{Center, Fill};
+use iced::{Center, Fill, Padding};
 
 use super::{LIST_ID, Message, Source, State};
 use crate::app::{App, Message as AppMessage};
@@ -11,8 +11,8 @@ use crate::ui::covers::Shape;
 use crate::ui::theme::Tone;
 use crate::ui::track_row::track_row;
 use crate::ui::widgets::{
-    PAGE_PADDING, cover, flat_button, header_button, heading, hint, likes_picture, line,
-    list_panel, list_panel_height, subtitle,
+    FADE_HEIGHT, PAGE_PADDING, cover, flat_button, header_button, heading, hint, likes_picture,
+    line, subtitle,
 };
 use crate::ui::{Element, virtual_list};
 
@@ -30,11 +30,13 @@ impl State {
             space().into()
         } else {
             let heights = self.heights();
-            let height = list_panel_height(heights.total());
+            let bottom = PAGE_PADDING.bottom;
+            let height = heights.total() + bottom;
             let list = virtual_list::view(
                 LIST_ID,
                 self.viewport,
                 heights,
+                bottom,
                 |viewport| AppMessage::Tracks(Message::Scrolled(viewport)),
                 |index| {
                     track_row(
@@ -45,14 +47,15 @@ impl State {
                     )
                 },
             );
-            // Короткий список не растягиваем на всю высоту окна.
-            container(list_panel(list)).max_height(height).into()
+            // Короткий список не растягиваем, чтобы кнопка «Повторить» была сразу под ним.
+            container(list).max_height(height).into()
         };
         let mut page = column![self.header(app), list].spacing(18);
         if self.has_failed {
             let retry = AppMessage::Tracks(Message::Retry);
             let label = tr("Не загрузилось. Повторить", "Failed to load. Retry");
-            page = page.push(flat_button(label, Some(retry)));
+            let retry = flat_button(label, Some(retry));
+            page = page.push(container(retry).padding(Padding::ZERO.bottom(FADE_HEIGHT)));
         }
         page.padding(PAGE_PADDING.bottom(0))
             .width(Fill)

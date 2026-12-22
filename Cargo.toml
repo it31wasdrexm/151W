@@ -1,6 +1,6 @@
 [package]
 name = "w151"
-version = "0.6.0"
+version = "0.7.0"
 description = "151W: lightweight music player for slow PCs (Windows and Linux)"
 edition = "2024"
 
