@@ -11,7 +11,6 @@ use crate::app::{App, Message as AppMessage, Route};
 use crate::i18n::tr;
 use crate::spotify::models::{Entry, Kind, LIKED};
 use crate::ui::covers::{Covers, Key, Shape};
-use crate::ui::glass::glass;
 use crate::ui::icons::{Icon, toned};
 use crate::ui::row_heights::RowHeights;
 use crate::ui::theme::Tone;
@@ -21,7 +20,6 @@ use crate::ui::{Element, theme};
 
 pub const WIDTH: f32 = 256.0;
 const PADDING: f32 = 10.0;
-const RADIUS: f32 = 26.0;
 const GAP: f32 = 2.0;
 const NAV_HEIGHT: f32 = 42.0;
 const LINK_HEIGHT: f32 = 56.0;
@@ -60,8 +58,6 @@ pub fn view(app: &App) -> Element<'_> {
     let rows = rows(app);
     let current = current_uri(&app.route);
     let heights = heights(&rows);
-    // Панель кончается сразу после последней строки, а не внизу окна.
-    let height = PADDING * 2.0 + NAV_HEIGHT + GAP + heights.total();
     let list = virtual_list::view(
         LIST_ID,
         app.sidebar.viewport,
@@ -71,12 +67,11 @@ pub fn view(app: &App) -> Element<'_> {
         |index| row_view(app.covers(), &rows[index], current),
     );
     let home = nav_link(Icon::Home, tr("Главная", "Home"), Route::Home, &app.route);
-    let panel = container(column![home, list].spacing(GAP))
+    container(column![home, list].spacing(GAP))
         .padding(PADDING)
         .width(WIDTH)
         .height(Fill)
-        .max_height(height);
-    glass(panel, RADIUS).into()
+        .into()
 }
 
 pub fn wanted_covers(app: &App, wanted: &mut HashSet<Key>) {

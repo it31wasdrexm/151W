@@ -18,7 +18,7 @@ use crate::spotify::{Error, PlayRequest};
 use crate::ui::covers::{Key, Shape};
 use crate::ui::{Element, widgets};
 
-pub use view::{HEIGHT, view};
+pub use view::view;
 
 const TICK: Duration = Duration::from_secs(1);
 

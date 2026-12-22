@@ -11,15 +11,13 @@ use crate::soloist::Command;
 use crate::soloist::protocol::Repeat;
 use crate::ui::Element;
 use crate::ui::covers::Shape;
-use crate::ui::glass::glass;
 use crate::ui::icons::{Icon, icon, toned};
 use crate::ui::theme::{self, Tone};
 use crate::ui::widgets::{
     artist_links, clock, cover, flat_button, hint, icon_button, line, toggle_button,
 };
 
-pub const HEIGHT: f32 = 64.0;
-const RADIUS: f32 = 32.0;
+const HEIGHT: f32 = 64.0;
 const PADDING: Padding = Padding {
     top: 0.0,
     right: 20.0,
@@ -51,11 +49,11 @@ pub fn view(app: &App, width: f32) -> Element<'_> {
         ],
         _ => problem(state),
     };
-    let panel = container(content.spacing(GAP).align_y(Center))
+    container(content.spacing(GAP).align_y(Center))
         .padding(PADDING)
         .width(Fill)
-        .center_y(HEIGHT);
-    glass(panel, RADIUS).into()
+        .center_y(HEIGHT)
+        .into()
 }
 
 fn problem(state: &State) -> iced::widget::Row<'_, AppMessage> {

@@ -64,6 +64,8 @@ returns to `http://127.0.0.1:8888/callback`, where 151W listens only while you l
 - When the window closes, the open page, the like marks and the cover list are dropped, and on
   Linux the freed memory goes back to the system (`malloc_trim`). The page loads again when the
   window opens.
+- On Linux large buffers go straight back to the system, and there are at most two heaps instead of
+  one per thread (`src/memory.rs`). Freed memory is also returned when a menu or Settings close.
 - Covers are looked up by address without copying it, and loaded track pages are not copied.
 
 ## Glass panels

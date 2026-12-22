@@ -185,7 +185,7 @@ pub fn faded<'a>(page: impl Into<Element<'a>>) -> Element<'a> {
         .width(Fill)
         .height(FADE_HEIGHT)
         .style(theme::fade);
-    // Поля страницы не трогаем: на них лежит тень панели слева.
+    // На полях страницы растворять нечего.
     let sides = Padding {
         top: 0.0,
         bottom: 0.0,

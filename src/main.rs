@@ -20,6 +20,7 @@ use app::App;
 use runtime::SmallRuntime;
 
 fn main() -> iced::Result {
+    memory::limit();
     if std::env::args().any(|argument| argument == "--quit") {
         instance::quit_running();
         return Ok(());

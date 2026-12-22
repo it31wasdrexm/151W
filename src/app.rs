@@ -279,8 +279,9 @@ impl App {
             Message::Quit => self.quit(),
             Message::QuitTimedOut => iced::exit(),
         };
-        if self.menu.is_none() && self.settings_tab.is_none() {
-            self.backdrop = None;
+        let is_covered = self.menu.is_some() || self.settings_tab.is_some();
+        if !is_covered && self.backdrop.take().is_some() {
+            crate::memory::give_back();
         }
         if self.window.is_none() || is_tick {
             return task;
@@ -623,17 +624,14 @@ impl App {
     fn player_bar(&self) -> Element<'_> {
         let content_width = self.window_size.width - SIDEBAR_MARGIN - sidebar::WIDTH;
         let margin = ((content_width - PLAYER_MAX_WIDTH) / 2.0).max(PLAYER_MIN_MARGIN);
-        let player = container(player::view(self, content_width - margin * 2.0)).padding(Padding {
-            top: PLAYER_GAP,
-            right: margin,
-            bottom: PLAYER_BOTTOM,
-            left: margin,
-        });
-        // Второй слой stack рисуется позже страницы: иначе её растворение закрыло бы тень плеера.
-        let place = iced::widget::space()
-            .width(Fill)
-            .height(PLAYER_GAP + player::HEIGHT + PLAYER_BOTTOM);
-        stack![place, player].into()
+        container(player::view(self, content_width - margin * 2.0))
+            .padding(Padding {
+                top: PLAYER_GAP,
+                right: margin,
+                bottom: PLAYER_BOTTOM,
+                left: margin,
+            })
+            .into()
     }
 
     pub fn notice_view(&self) -> Element<'_> {
